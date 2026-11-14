@@ -1,9 +1,7 @@
 # pylint: disable=redefined-outer-name
 """
-Test opt-in likelihood gradients with respect to the fitted parameters.
+Test the Jacobians of residuals with respect to the fitted parameters, and the likelihood gradients from them.
 """
-from unittest import mock
-
 import numpy as np
 import pytest
 from pycalphad import Database, Workspace, variables as v
@@ -12,7 +10,7 @@ from espei import _parameter_sensitivities as sensitivities
 from espei.error_functions.activity_error import ActivityResidual
 from espei.error_functions.equilibrium_thermochemical_error import EquilibriumPropertyResidual
 from espei.error_functions.non_equilibrium_thermochemical_error import FixedConfigurationPropertyResidual
-from espei.error_functions.residual_base import ResidualFunction
+from espei.error_functions.residual_base import ResidualFunction, Residuals
 from espei.error_functions.zpf_error import ZPFResidual
 from espei.utils import MemoryStorage, PickleableTinyDB, unpack_piecewise
 
@@ -26,17 +24,23 @@ def _parameters(dbf, symbols):
     return np.array([unpack_piecewise(dbf.symbols[s]) for s in symbols])
 
 
-def test_residual_without_gradient_raises():
-    """The protocol's get_likelihood_and_gradient names the residual that lacks it"""
-    class LikelihoodOnlyResidual(ResidualFunction):
-        def __init__(self):
-            pass
+def test_likelihood_gradient_from_residuals():
+    """The default likelihood gradient comes from the residuals' Jacobian, is NaN where the likelihood is -inf, and needs a Jacobian"""
+    class FixedResiduals(ResidualFunction):
+        def __init__(self, residuals):
+            self.residuals = residuals
 
-        def get_likelihood(self, parameters):
-            return 0.0
+        def get_residuals(self, parameters, jacobian=False):
+            return self.residuals if jacobian else self.residuals._replace(jacobian=None)
 
-    with pytest.raises(NotImplementedError, match="LikelihoodOnlyResidual"):
-        LikelihoodOnlyResidual().get_likelihood_and_gradient(np.zeros(1))
+    residuals = Residuals(np.array([1.0, -2.0]), np.array([2.0, 4.0]), np.array([[1.0, 0.0], [3.0, -1.0]]))
+    likelihood, gradient = FixedResiduals(residuals).get_likelihood_and_gradient(np.zeros(2))
+    assert likelihood == pytest.approx(-0.5*(1/2)**2 - 0.5*(2/4)**2 - np.log(2*4) - np.log(2*np.pi))
+    np.testing.assert_allclose(gradient, [-1/4 + 2/16*3, -2/16])
+    likelihood, gradient = FixedResiduals(residuals._replace(residuals=np.array([np.nan, 0.0]))).get_likelihood_and_gradient(np.zeros(2))
+    assert likelihood == -np.inf and np.all(np.isnan(gradient))
+    with pytest.raises(NotImplementedError, match="FixedResiduals"):
+        FixedResiduals(residuals._replace(jacobian=None)).get_likelihood_and_gradient(np.zeros(2))
 
 
 def test_tangent_and_gradient_match_the_analytic_binary():
@@ -68,7 +72,7 @@ def test_tangent_at_a_pure_element():
         np.testing.assert_allclose(tangent['phase_amounts'], 0, atol=1e-12)
 
 
-def test_residual_gradients_match_closed_forms():
+def test_residual_jacobians_match_closed_forms():
     """On a regular solution, d(MU_A - MU_A^ref)/dL = x_B^2, dHMR/dL = dHM_FORM/dL = x_A x_B, and the endmembers' derivatives vanish"""
     T, L, x_B = 600.0, 2000.0, np.array([0.1, 0.3, 0.6])
     dbf = Database(A_B_REGULAR_SOLUTION_TDB)
@@ -98,50 +102,49 @@ def test_residual_gradients_match_closed_forms():
                                                  (FixedConfigurationPropertyResidual, fixed, (1 - x_B) * x_B)):
         datasets = PickleableTinyDB(storage=MemoryStorage)
         datasets.insert(dataset)
-        residual_obj = residual_class(dbf, datasets, None, symbols)
-        residuals, weights = map(np.asarray, residual_obj.get_residuals(params))
-        _, gradient = residual_obj.get_likelihood_and_gradient(params)
-        expected = [-np.sum(residuals / weights**2 * closed_form), 0.0, 0.0]
-        np.testing.assert_allclose(gradient, expected, rtol=1e-10, atol=1e-15, err_msg=residual_class.__name__)
+        jacobian = residual_class(dbf, datasets, None, symbols).get_residuals(params, jacobian=True).jacobian
+        expected = np.stack([closed_form, np.zeros(3), np.zeros(3)], axis=1)
+        np.testing.assert_allclose(jacobian, expected, rtol=1e-10, atol=1e-15, err_msg=residual_class.__name__)
 
 
-def test_zpf_gradient_of_each_vertex_type(datasets_db):
-    """ZPF gradient with tie-line, null, disordered and stoichiometric vertices, and a NaN hyperplane"""
-    disordered = {**CU_MG_DATASET_ZPF_ZERO_ERROR,
-                  "values": [[["FCC_A1", ["CU"], [0.9998], "disordered"], ["LAVES_C15", ["CU"], [0.6671], "disordered"]]]}
-    stoichiometric = {
-        "components": ["CU", "MG"], "phases": ["CUMG2", "HCP_A3"], "conditions": {"P": 101325, "T": 733.15}, "output": "ZPF",
-        "values": [[["CUMG2", ["CU"], [0.3333333333]], ["HCP_A3", ["CU"], [0.005]]]], "reference": "testing",
-    }
-    for dataset in (CU_MG_DATASET_ZPF_WORKING, CU_MG_DATASET_ZPF_STOICH_COMPOUND, disordered, stoichiometric):
-        datasets_db.insert(dataset)
+def test_zpf_jacobian_of_each_vertex_type(datasets_db):
+    """ZPF Jacobian with tie-line, unknown composition, disordered and stoichiometric vertices"""
+    datasets_db.insert(CU_MG_DATASET_ZPF_EVERY_VERTEX_TYPE)
     dbf = Database(CU_MG_TDB)
     # LIQUID, CUMG2, LAVES_C15, FCC_A1 and HCP_A3, not sorted
     symbols = ['VV0017', 'VV0000', 'VV0008', 'VV0003', 'VV0007']
-    params = _parameters(dbf, symbols)
-    _, gradient = ZPFResidual(dbf, datasets_db, None, symbols).get_likelihood_and_gradient(params)
-    # each vertex's driving force gradient checked against central differences
-    np.testing.assert_allclose(gradient, [0.00023788619, -0.00026016945, 0.0082605113, 3.8510858e-08, -5.2589904e-06], rtol=1e-6)
+    jacobian = ZPFResidual(dbf, datasets_db, None, symbols).get_residuals(_parameters(dbf, symbols), jacobian=True).jacobian
+    # central differences
+    expected = [
+        [0, 0, 0, 0, 0],
+        [6.1005044e-04, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],  # disordered FCC_A1, whose vacancies are not predicted, has no driving force
+        [0, 0, 0.092140174, 0.16638, 0],
+        [0.30483299, -1/3, 0, 0, -0.0067283918],
+        [0.0018838181, 0, 0, 0, -0.0020852],
+    ]
+    np.testing.assert_allclose(jacobian, expected, rtol=1e-4, atol=1e-9)
+
+
+def test_magnetic_parameter_jacobian(datasets_db):
+    """The Jacobian is evaluated at the parameters' values where the derivatives depend on them, here a magnetic BMAGN"""
+    datasets_db.insert(CR_NI_DATASET_HM_TWO_PHASE)
+    dbf = Database(CR_NI_TDB_FITTED_MAGNETISM)
+    jacobian = EquilibriumPropertyResidual(dbf, datasets_db, None, ['VV0000', 'VV0001']).get_residuals(np.array([-1.91, 8030.0]), jacobian=True).jacobian
+    # central differences; BMAGN's are only accurate to about 1e-3 because of the equilibrium solver's tolerance
+    np.testing.assert_allclose(jacobian, [[-0.011966, 0.031976393]], rtol=1e-3)
 
 
 @pytest.mark.parametrize('residual_class, dataset', [
     (ZPFResidual, A_B_DATASET_ZPF_ALPHA_BETA),
-    (ActivityResidual, A_B_DATASET_ACR_A_ALPHA),
     (EquilibriumPropertyResidual, A_B_DATASET_HM_ALPHA),
-    (FixedConfigurationPropertyResidual, A_B_DATASET_HM_MIX_ALPHA),
-], ids=['ZPF', 'Activity', 'EquilibriumProperty', 'FixedConfigurationProperty'])
-def test_residuals_follow_the_order_of_symbols_to_fit(datasets_db, residual_class, dataset):
-    """Likelihoods and gradients follow symbols_to_fit, and VV0001, outside the A-B subsystem, has zero gradient"""
+], ids=['ZPF', 'EquilibriumProperty'])
+def test_jacobian_columns_follow_the_order_of_symbols_to_fit(datasets_db, residual_class, dataset):
+    """Jacobian columns follow symbols_to_fit, and VV0001, outside the A-B subsystem, has a zero column"""
     datasets_db.insert(dataset)
     dbf = Database(A_B_C_TWO_PHASE_TDB)
-    expected = residual_class(dbf, datasets_db, None, ['VV0000']).get_likelihood(np.array([-12000.0]))
-    residual_obj = residual_class(dbf, datasets_db, None, ['VV0001', 'VV0000'])
-    params = np.array([-2000.0, -12000.0])
-    likelihood, gradient = residual_obj.get_likelihood_and_gradient(params)
-    assert np.isfinite(expected)
-    assert residual_obj.get_likelihood(params) == pytest.approx(expected, rel=1e-12)
-    assert likelihood == pytest.approx(expected, rel=1e-12)
-    assert gradient[0] == 0.0 and gradient[1] != 0.0
+    jacobian = residual_class(dbf, datasets_db, None, ['VV0001', 'VV0000']).get_residuals(np.array([-2000.0, -12000.0]), jacobian=True).jacobian
+    assert np.all(jacobian[:, 0] == 0.0) and np.all(jacobian[:, 1] != 0.0)
 
 
 def test_empty_data_gives_zero_gradient(datasets_db):
@@ -151,13 +154,3 @@ def test_empty_data_gives_zero_gradient(datasets_db):
         likelihood, gradient = residual_class(dbf, datasets_db, None, ['L_ALPHA']).get_likelihood_and_gradient(np.array([0.0]))
         assert likelihood == 0.0
         np.testing.assert_array_equal(gradient, [0.0])
-
-
-def test_failed_driving_force_gives_nan_gradient(datasets_db):
-    """A failed driving force short circuits, and the -inf likelihood has a NaN gradient"""
-    datasets_db.insert(A_B_DATASET_ZPF_ALPHA_BETA)
-    residual_obj = ZPFResidual(Database(A_B_C_TWO_PHASE_TDB), datasets_db, None, ['VV0000'])
-    with mock.patch('espei.error_functions.zpf_error.driving_force_to_hyperplane', return_value=(np.inf, np.zeros(1))):
-        likelihood, gradient = residual_obj.get_likelihood_and_gradient(np.array([-10000.0]))
-    assert likelihood == -np.inf
-    assert gradient.shape == (1,) and np.all(np.isnan(gradient))

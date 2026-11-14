@@ -5,6 +5,7 @@ Signatures and return layouts follow pycalphad-core's ``Workspace.get_tangent`` 
 ``Workspace.get_gradient``. Each point's solver state is rebuilt from the Workspace's results, and
 the per-phase arrays are read from the ``__getstate__`` tuples of PyCalphad's solver classes.
 """
+import logging
 import weakref
 from collections import OrderedDict
 from itertools import repeat
@@ -19,6 +20,8 @@ from pycalphad.core.minimizer import construct_equilibrium_system
 from pycalphad.core.solver import Solver
 from pycalphad.property_framework import as_property
 from pycalphad.property_framework.computed_property import ModelComputedProperty
+
+_log = logging.getLogger(__name__)
 
 # Positions in the __getstate__ tuples of pycalphad/core/minimizer.pyx
 _COMPSET_STATE_LENGTH = 16
@@ -85,15 +88,6 @@ def _parameter_partials(compset, property_name, mixed=False):
     if mixed:
         return partials, np.reshape(grad_mixed(inp), (num_params, phase_record.phase_dof))
     return partials
-
-
-def _moles_per_formula_unit(compset) -> float:
-    moles, total = np.zeros(1), 0.0
-    for el_idx in range(len(compset.phase_record.nonvacant_elements)):
-        moles[:] = 0
-        compset.phase_record.formulamole_obj(moles, compset.dof, el_idx)
-        total += moles[0]
-    return total
 
 
 def _points(wks):
@@ -165,12 +159,19 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs):
     rhs = -columns
     if not (np.all(np.isfinite(J)) and np.all(np.isfinite(rhs))):
         solution = np.full((J.shape[1], num_inputs), np.nan)
+        _log.warning('The equilibrium system at %s with phases %s is not finite. Gradients with respect to %s are NaN.',
+                     dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], list(inputs))
     else:
         solution = np.linalg.lstsq(J, rhs, rcond=1e-16)[0]
         residuals = np.linalg.norm(J @ solution - rhs, axis=0)
         # infeasible unless the residual is small relative to the right-hand side or at rounding level
         rounding = 1e3 * np.finfo(np.float64).eps * np.linalg.norm(J) * np.linalg.norm(solution, axis=0)
-        solution[:, (residuals > 1e-3 * np.linalg.norm(rhs, axis=0)) & (residuals > rounding)] = np.nan
+        infeasible = (residuals > 1e-3 * np.linalg.norm(rhs, axis=0)) & (residuals > rounding)
+        if np.any(infeasible):
+            _log.warning('The equilibrium at %s with phases %s has no tangent for %s, whose gradients are NaN. Relative residuals of the tangent system: %s',
+                         dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], [str(inputs[i]) for i in np.flatnonzero(infeasible)],
+                         residuals[infeasible] / np.linalg.norm(rhs, axis=0)[infeasible])
+        solution[:, infeasible] = np.nan
     delta_mu = np.zeros((num_inputs, num_components))
     delta_mu[:, free_mu] = solution[:len(free_mu)].T
     delta_statevars = np.zeros((num_inputs, num_statevars))
@@ -245,13 +246,14 @@ def get_gradient(wks, prop, inputs: Sequence[str]) -> np.ndarray:
     return np.reshape(np.asarray(gradients, dtype=np.float64), conds_shape + (len(inputs),))
 
 
-def isolated_phase_gm_gradient(compset, inputs: Sequence[str]) -> np.ndarray:
-    """dGM/dtheta of a converged single-phase constrained minimum, by the envelope theorem."""
-    indices = _parameter_indices(compset.phase_record, inputs)
-    return _parameter_partials(compset, 'G')[indices] / _moles_per_formula_unit(compset)
+def property_partials(compset, prop: str, inputs: Sequence[str]) -> np.ndarray:
+    """
+    Partial derivatives of a model property with respect to the named parameters, at the CompositionSet's state variables and site fractions.
 
-
-def fixed_configuration_gradient(compset, prop: str, inputs: Sequence[str]) -> np.ndarray:
-    """Partial derivatives of a model property at the CompositionSet's fixed state variables and site fractions."""
+    These are the derivatives of fixed-configuration properties. They are also the
+    derivatives of GM at a converged constrained minimum of a single phase, such as an
+    IsolatedPhase: by the envelope theorem, the site fractions' response to the parameters
+    does not change GM to first order, because the constraints do not depend on the parameters.
+    """
     indices = _parameter_indices(compset.phase_record, inputs)
     return _parameter_partials(compset, prop)[indices]

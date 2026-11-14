@@ -44,8 +44,8 @@ def test_activity_residual_function(datasets_db):
     residual_func = ActivityResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [6522.652187085958, -1890.1414208991046, -4793.211215856485, -3018.311675280318, -1062.6724585088668, -2224.814500229084, -2256.9820026771777, -1735.8692674535414, -805.219891012428, 0.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
     assert np.isclose(likelihood, -257.41020886970756, rtol=1e-6)
@@ -93,8 +93,8 @@ def test_fixed_configuration_residual_function(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [-10.0, -100.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
     assert np.isclose(likelihood, -14.28729, rtol=1e-6)
@@ -108,8 +108,8 @@ def test_fixed_configuration_residual_function_duplicate_excluded_model_contribu
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [-10.0, -100.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
     assert np.isclose(likelihood, -14.28729, rtol=1e-6)
@@ -123,8 +123,8 @@ def test_fixed_configuration_residual_with_internal_degrees_of_freedom(datasets_
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Expect that the database has the same energy as the dataset (the former was fit to the latter)
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [0.0])
 
 
@@ -153,7 +153,7 @@ def test_fixed_configuration_residual_with_charged_species(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # HM_MIX = L0 y(CU+1) y(CU2O) / (y(CU+1) + 3 y(CU2O)) per mole of atoms
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
     assert np.allclose(residuals, [-20000 * 0.2 * 0.8 / (0.2 + 3 * 0.8)])
 
 
@@ -171,8 +171,8 @@ def test_fixed_configuration_residual_with_electron_element(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=['L_ALPHA'])
 
     # HM_MIX = L x_A x_B for a regular solution
-    residuals, weights = residual_func.get_residuals(np.asarray([2000.0]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([2000.0]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [500.0, 320.0])
 
 
@@ -379,8 +379,8 @@ def test_zpf_residual_function(datasets_db):
     residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [0.0, 0.0], atol=1e-3)  # looser tolerance due to numerical instabilities
     likelihood = residual_func.get_likelihood(np.asarray([]))
     # ZPF weight = 1 kJ and there are two points in the tieline
@@ -394,9 +394,9 @@ def test_zpf_residual_function_without_data(datasets_db):
 
     residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert residuals == []
-    assert weights == []
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == 0
+    assert len(scales) == 0
     assert residual_func.get_likelihood(np.asarray([])) == 0.0
 
 
@@ -458,7 +458,7 @@ def test_zpf_error_equilibrium_failure(datasets_db):
     zero_error_probability = 2 * scipy.stats.norm(loc=0, scale=1000.0).logpdf(0.0)
     zpf_data = get_zpf_data(dbf, comps, phases, datasets_db, {})
 
-    with mock.patch('espei.error_functions.zpf_error.estimate_hyperplane', return_value=np.array([np.nan, np.nan])):
+    with mock.patch('espei.error_functions.zpf_error.estimate_hyperplane', return_value=(np.array([np.nan, np.nan]), None)):
         likelihood = calculate_zpf_error(zpf_data)
         assert np.isclose(likelihood, zero_error_probability, rtol=1e-6)
 
@@ -504,7 +504,7 @@ def test_equilibrium_thermochemcial_error_species(datasets_db):
     eqdata = get_equilibrium_thermochemical_data(dbf, ['LI', 'SN'], phases, datasets_db)
     # Thermo-Calc
     truth_values = np.array([0.0, -28133.588, -40049.995, 0.0])
-    residuals, weights = calc_prop_differences(eqdata[0], np.array([]))
+    residuals, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     assert np.all(np.isclose(residuals, truth_values, atol=3e-5))
 
 
@@ -518,7 +518,7 @@ def test_equilibrium_thermochemical_error_unsupported_property(datasets_db):
     phases = list(dbf.phases.keys())
 
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CR', 'NI'], phases, datasets_db)
-    residuals, weights = calc_prop_differences(eqdata[0], np.array([]))
+    residuals, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     assert np.all(np.isclose(residuals, EXPECTED_VALUES, atol=1e-3))
 
 
@@ -528,8 +528,8 @@ def test_equilibrium_property_residual_function(datasets_db):
 
     residual_func = EquilibriumPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [374.6625, 0.0, 0.0])
     # Regression test "truth" values - got values by running
     likelihood = residual_func.get_likelihood(np.asarray([]))
@@ -545,17 +545,17 @@ def test_equilibrium_thermochemical_error_computes_correct_probability(datasets_
     # Test that errors update in response to changing parameters
     # no parameters
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CU', 'MG'], phases, datasets_db)
-    errors, weights = calc_prop_differences(eqdata[0], np.array([]))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     expected_vals = [-31626.6*0.5*0.5]
     assert np.all(np.isclose(errors, expected_vals))
 
     # VV0017 (LIQUID, L0)
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CU', 'MG'], phases, datasets_db, parameters={'VV0017': -31626.6})
     # unchanged, should be the same as before
-    errors, weights = calc_prop_differences(eqdata[0], np.array([-31626.6]))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([-31626.6]))
     assert np.all(np.isclose(errors, [-31626.6*0.5*0.5]))
     # change to -40000
-    errors, weights = calc_prop_differences(eqdata[0], np.array([-40000], np.float64))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([-40000], np.float64))
     assert np.all(np.isclose(errors, [-40000*0.5*0.5]))
 
 
@@ -717,7 +717,7 @@ def test_fixed_configuration_residual_excludes_contributions_from_formation_prop
     datasets_db.insert({**A_B_DATASET_SM_FORM_ALPHA_EXCLUDED_IDMIX, 'output': output})
     dbf = Database(A_B_REGULAR_SOLUTION_TDB)
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
-    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    residuals, _, _ = residual_func.get_residuals(np.asarray([]))
     # an ideal solution without ideal mixing has no entropy of mixing or of formation
     assert np.allclose(residuals, [0.0], atol=1e-8)
 
@@ -737,3 +737,4 @@ def test_residual_parameters_follow_the_order_of_symbols_to_fit(datasets_db, res
         likelihoods.append(residual_func.get_likelihood(np.array([values[s] for s in symbols])))
     assert np.isfinite(likelihoods[0])
     assert np.isclose(likelihoods[1], likelihoods[0], rtol=1e-12)
+

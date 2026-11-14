@@ -7,7 +7,6 @@ from collections import OrderedDict
 from typing import Any, Dict, List, NewType, Optional, Tuple, Union
 
 import symengine
-from scipy.stats import norm
 import numpy as np
 import numpy.typing as npt
 from symengine import Symbol
@@ -30,7 +29,7 @@ from espei.reference_states import _set_referenced_property
 from espei.sublattice_tools import canonicalize, recursive_tuplify, tuplify
 from espei.typing import SymbolName
 from espei.utils import database_symbols_to_fit, PickleableTinyDB
-from .residual_base import ResidualFunction, gaussian_likelihood_gradient, residual_function_registry
+from .residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 
 _log = logging.getLogger(__name__)
 
@@ -356,8 +355,8 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
     return all_data_dicts
 
 
-def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfigurationCalculationData, parameters, compute_gradient=False):
-    """Differences between the property and the data at each sample, and with ``compute_gradient`` their gradients, shape (samples, parameters)."""
+def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfigurationCalculationData, parameters, jacobian=False) -> Residuals:
+    """Differences between the property and the data at each sample, their standard deviations and, with ``jacobian``, their Jacobian in the order of ``parameters``."""
     species = calc_data['species']
     phase_name = calc_data['phase_name']
     models = calc_data['model']  # Dict[PhaseName: Model]
@@ -416,14 +415,15 @@ def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfig
         results = wks.get(iso_phase(output))
         sample_differences = results - sample_values[index]
         differences.append(sample_differences)
-        if compute_gradient:
-            gradients.append(sensitivities.fixed_configuration_gradient(compset, output, names))
-    if compute_gradient:
-        return differences, np.reshape(np.asarray(gradients, dtype=np.float64), (len(differences), len(names)))
-    return differences
+        if jacobian:
+            gradients.append(sensitivities.property_partials(compset, output, names))
+    differences = np.asarray(differences, dtype=np.float64).ravel()
+    _log.debug("%s(%s) - data: %s, differences: %s, references: %s", calc_data['prop'], phase_name, sample_values, differences, calc_data['calculate_dict']['references'])
+    scales = np.broadcast_to(np.asarray(calc_data['weights'], dtype=np.float64), differences.shape)
+    return Residuals(differences, scales, np.reshape(gradients, (differences.size, len(names))) if jacobian else None)
 
 
-def calculate_non_equilibrium_thermochemical_probability(thermochemical_data: List[FixedConfigurationCalculationData], dbf, parameters=None, compute_gradient=False):
+def calculate_non_equilibrium_thermochemical_probability(thermochemical_data: List[FixedConfigurationCalculationData], dbf, parameters=None):
     """
     Calculate the weighted single phase error in the Database
 
@@ -433,39 +433,17 @@ def calculate_non_equilibrium_thermochemical_probability(thermochemical_data: Li
         List of thermochemical data dicts
     parameters : np.ndarray
         Array of parameters to calculate the error with.
-    compute_gradient : bool
-        If True, also return the gradient of the probability.
 
     Returns
     -------
     float
-        A single float of the residual sum of square errors, and with
-        ``compute_gradient`` its gradient (NaN where the sum is not finite)
+        A single float of the residual sum of square errors
 
     """
     if parameters is None:
         parameters = {}
-
-    prob_error = 0.0
-    prob_gradient = np.zeros(len(parameters))
-    for data in thermochemical_data:
-        phase_name = data['phase_name']
-        sample_values = data['calculate_dict']['values']
-        if compute_gradient:
-            differences, gradients = compute_fixed_configuration_property_differences(dbf, data, parameters, compute_gradient=True)
-        else:
-            differences = compute_fixed_configuration_property_differences(dbf, data, parameters)
-        differences = np.array(differences)
-        probabilities = norm.logpdf(differences, loc=0, scale=data['weights'])
-        prob_sum = np.sum(probabilities)
-        _log.debug("%s(%s) - probability sum: %0.2f, data: %s, differences: %s, probabilities: %s, references: %s", data['prop'], phase_name, prob_sum, sample_values, differences, probabilities, data['calculate_dict']['references'])
-        prob_error += prob_sum
-        if compute_gradient:
-            scales = np.broadcast_to(np.asarray(data['weights'], dtype=np.float64), differences.shape)
-            prob_gradient += gaussian_likelihood_gradient(differences, scales, gradients)
-    if compute_gradient:
-        return prob_error, (prob_gradient if np.isfinite(prob_error) else np.full(len(parameters), np.nan))
-    return prob_error
+    residuals = [compute_fixed_configuration_property_differences(dbf, data, parameters) for data in thermochemical_data]
+    return gaussian_log_likelihood(concatenate_residuals(residuals, len(parameters), jacobian=False))
 
 
 class FixedConfigurationPropertyResidual(ResidualFunction):
@@ -497,28 +475,10 @@ class FixedConfigurationPropertyResidual(ResidualFunction):
         self._symbols_to_fit = symbols_to_fit
         self.dbf = database
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> Tuple[List[float], List[float]]:
-        residuals = []
-        weights = []
-        for data in self.thermochemical_data:
-            dataset_residuals = compute_fixed_configuration_property_differences(self.dbf, data, dict(zip(self._symbols_to_fit, parameters)))
-            residuals.extend(dataset_residuals)
-            dataset_weights = np.asarray(data["weights"], dtype=float).flatten().tolist()
-            if len(dataset_weights) != len(dataset_residuals):
-                # we need to broadcast the residuals. For now, assume the weights are a scalar, since that's all that's supported
-                assert len(dataset_weights) == 1
-                dataset_weights = [float(dataset_weights[0]) for _ in range(len(dataset_residuals))]
-            weights.extend(dataset_weights)
-        return residuals, weights
-
-    def get_likelihood(self, parameters) -> float:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        likelihood = calculate_non_equilibrium_thermochemical_probability(self.thermochemical_data, self.dbf, parameters)
-        return likelihood
-
-    def get_likelihood_and_gradient(self, parameters) -> Tuple[float, np.ndarray]:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        return calculate_non_equilibrium_thermochemical_probability(self.thermochemical_data, self.dbf, parameters, compute_gradient=True)
+    def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
+        parameters = dict(zip(self._symbols_to_fit, np.asarray(parameters).tolist()))
+        residuals = [compute_fixed_configuration_property_differences(self.dbf, data, parameters, jacobian=jacobian) for data in self.thermochemical_data]
+        return concatenate_residuals(residuals, len(parameters), jacobian)
 
 
 residual_function_registry.register(FixedConfigurationPropertyResidual)

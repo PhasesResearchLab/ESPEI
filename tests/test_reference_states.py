@@ -92,7 +92,7 @@ def test_generated_parameters_reproduce_formation_and_mixing_data_with_magnetic_
     mixing = _mixing_property(dbf, comps, "BCC_A2", "HM", {("AL", 0): 0.25, ("FE", 0): 0.75, ("VA", 1): 1.0}, 298.15)
     assert np.isclose(mixing, -12000.0, rtol=1e-5)
 
-    residuals, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    residuals, _, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
     assert len(residuals) == 3
     assert np.allclose(residuals, 0.0, atol=0.5)  # fitted parameters are rounded to 6 significant figures
 
@@ -128,7 +128,7 @@ def test_mixing_data_are_relative_to_the_endmembers(datasets_db):
         "solver": {"mode": "manual", "sublattice_site_ratios": [0.5, 0.5], "sublattice_configurations": [[["AL", "NI"], "NI"]], "sublattice_occupancies": [[[0.4, 0.6], 1.0]]},
         "conditions": {"P": 101325, "T": 600.0}, "values": [[[_mixing_property(truth_dbf, comps, "B2", "HM", fractions, 600.0)]]],
     })
-    residuals, _ = FixedConfigurationPropertyResidual(truth_dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    residuals, _, _ = FixedConfigurationPropertyResidual(truth_dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
     assert np.allclose(residuals, 0.0, atol=1e-6)
 
     phase_models = {"components": comps, "phases": {"B2": {"sublattice_model": [["AL", "NI", "VA"], ["AL", "NI", "VA"]], "sublattice_site_ratios": [0.5, 0.5]}}}
@@ -160,7 +160,7 @@ def test_mixing_data_of_species_are_relative_to_the_species_endmembers(datasets_
         "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_configurations": [[["A", "A2B3", "B"]]], "sublattice_occupancies": [[[0.25, 0.5, 0.25]]]},
         "conditions": {"P": 101325, "T": 600.0}, "values": [[[_mixing_property(dbf, ["A", "B"], "LIQUID", "HM", fractions, 600.0)]]],
     })
-    residuals, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    residuals, _, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
     assert np.allclose(residuals, 0.0, atol=1e-6)
 
 

@@ -9,7 +9,7 @@ reference state that could be used for equilibrium chemical potentials.
 """
 
 import logging
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -17,12 +17,11 @@ import tinydb
 from pycalphad import Database, variables as v
 from pycalphad.plot.eqplot import _map_coord_to_variable
 from pycalphad.core.utils import filter_phases, unpack_species
-from scipy.stats import norm
 from pycalphad import Workspace
 
 from espei import _parameter_sensitivities as sensitivities
 from espei.core_utils import ravel_conditions
-from espei.error_functions.residual_base import ResidualFunction, gaussian_likelihood_gradient, residual_function_registry
+from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
 from espei.utils import database_symbols_to_fit, PickleableTinyDB
@@ -59,7 +58,7 @@ def target_chempots_from_activity(component, target_activity, temperatures, wks_
 
 # TODO: roll this function into ActivityResidual
 def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0,
-                                 compute_gradient=False) -> Union[Tuple[List[float], List[float]], Tuple[List[float], List[float], np.ndarray]]:
+                                 jacobian=False) -> Residuals:
     """
     Notes
     -----
@@ -72,7 +71,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         c. Find the target chemical potentials
         d. Calculate error due to chemical potentials
 
-    With ``compute_gradient``, also return the residuals' gradients, shape (residuals, parameters).
+    With ``jacobian``, the Jacobian's columns follow the order of ``parameters``.
     """
     std_dev = 500  # J/mol
 
@@ -84,9 +83,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         (tinydb.where('output').test(lambda x: 'ACR' in x)) &
         (tinydb.where('components').test(lambda x: set(x).issubset(comps))))
 
-    residuals = []
-    weights = []
-    gradients = []
+    dataset_residuals = []
     for ds in activity_datasets:
         acr_component = ds['output'].split('_')[1]  # the component of interest
         # calculate the reference state equilibrium
@@ -97,8 +94,6 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         data_phases = filter_phases(dbf, unpack_species(dbf, data_comps), candidate_phases=phases)
         ref_conditions = {_map_coord_to_variable(coord): val for coord, val in ref['conditions'].items()}
         wks_ref = Workspace(database=dbf, components=data_comps, phases=ref['phases'], conditions=ref_conditions, parameters=parameters)
-        if compute_gradient:
-            ref_gradient = np.ravel(sensitivities.get_gradient(wks_ref, v.MU(acr_component), names))
 
         # calculate current chemical potentials
         # get the conditions
@@ -109,7 +104,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         # ravel the conditions
         # we will ravel each composition individually, since they all must have the same shape
         dataset_computed_chempots = []
-        dataset_weights = []
+        dataset_gradients = []
         for comp_name, comp_x in conds_list:
             P, T, X = ravel_conditions(ds['values'], ds['conditions']['P'], ds['conditions']['T'], comp_x)
             conditions[v.P] = P
@@ -123,25 +118,26 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         for conds in conditions_list:
             wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions=conds, parameters=parameters)
             dataset_computed_chempots.append(wks_sample.get(v.MU(acr_component)))
-            dataset_weights.append(std_dev / data_weight / ds.get("weight", 1.0))
-            if compute_gradient:
-                gradients.append(np.ravel(sensitivities.get_gradient(wks_sample, v.MU(acr_component), names)) - ref_gradient)
+            if jacobian:
+                dataset_gradients.append(np.ravel(sensitivities.get_gradient(wks_sample, v.MU(acr_component), names)))
 
         # calculate target chempots
         dataset_activities = np.array(ds['values']).flatten()
         dataset_target_chempots = target_chempots_from_activity(acr_component, dataset_activities, conditions[v.T], wks_ref)
-        dataset_residuals = (np.asarray(dataset_computed_chempots) - np.asarray(dataset_target_chempots, dtype=float)).tolist()
-        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, dataset_residuals, ds["reference"])
-        residuals.extend(dataset_residuals)
-        weights.extend(dataset_weights)
-    if compute_gradient:
-        return residuals, weights, np.reshape(np.asarray(gradients, dtype=np.float64), (len(residuals), len(names)))
-    return residuals, weights
+        residuals = np.asarray(dataset_computed_chempots, dtype=float) - np.asarray(dataset_target_chempots, dtype=float)
+        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, residuals, ds["reference"])
+        scales = np.full(residuals.shape, std_dev / data_weight / ds.get("weight", 1.0))
+        if jacobian:
+            # the target chemical potentials move with the reference state's
+            ref_gradient = np.ravel(sensitivities.get_gradient(wks_ref, v.MU(acr_component), names))
+            dataset_residuals.append(Residuals(residuals, scales, np.reshape(dataset_gradients, (residuals.size, len(names))) - ref_gradient))
+        else:
+            dataset_residuals.append(Residuals(residuals, scales))
+    return concatenate_residuals(dataset_residuals, len(names), jacobian)
 
 
 # TODO: roll this function into ActivityResidual
-def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0,
-                             compute_gradient=False) -> Union[float, Tuple[float, np.ndarray]]:
+def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0) -> float:
     """
     Return the sum of square error from activity data
 
@@ -165,30 +161,19 @@ def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phas
         Weight for standard deviation of activity measurements, dimensionless.
         Corresponds to the standard deviation of differences in chemical
         potential in typical measurements of activity, in J/mol.
-    compute_gradient : bool
-        If True, also return the gradient of the likelihood.
 
     Returns
     -------
     float
-        A single float of the likelihood, and with ``compute_gradient`` its
-        gradient (NaN where the likelihood is -inf)
+        A single float of the likelihood
 
 
     """
-    if compute_gradient:
-        residuals, weights, gradients = calculate_activity_residuals(dbf, comps, phases, datasets, parameters=parameters, phase_models=phase_models, callables=callables, data_weight=data_weight, compute_gradient=True)
-    else:
-        residuals, weights = calculate_activity_residuals(dbf, comps, phases, datasets, parameters=parameters, phase_models=phase_models, callables=callables, data_weight=data_weight)
-    likelihood = np.sum(norm(0, scale=weights).logpdf(residuals))
-    if np.isnan(likelihood):
-        # TODO: revisit this case and evaluate whether it is resonable for NaN
-        # to show up here. When this comment was written, the test
-        # test_subsystem_activity_probability would trigger a NaN.
-        return (-np.inf, np.full(gradients.shape[1], np.nan)) if compute_gradient else -np.inf
-    if compute_gradient:
-        return likelihood, gaussian_likelihood_gradient(residuals, weights, gradients)
-    return likelihood
+    residuals = calculate_activity_residuals(dbf, comps, phases, datasets, parameters=parameters, phase_models=phase_models, callables=callables, data_weight=data_weight)
+    # TODO: revisit whether it is resonable for NaN to show up here, which
+    # gives a likelihood of -inf. When this comment was written, the test
+    # test_subsystem_activity_probability would trigger a NaN.
+    return gaussian_log_likelihood(residuals)
 
 
 # TODO: the __init__ method should pre-compute Model and PhaseRecord objects
@@ -234,19 +219,9 @@ class ActivityResidual(ResidualFunction):
             "data_weight": self.weight,
         }
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> Tuple[List[float], List[float]]:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        residuals, weights = calculate_activity_residuals(parameters=parameters, **self._activity_likelihood_kwargs)
-        return residuals, weights
-
-    def get_likelihood(self, parameters: npt.NDArray) -> float:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        likelihood = calculate_activity_error(parameters=parameters, **self._activity_likelihood_kwargs)
-        return likelihood
-
-    def get_likelihood_and_gradient(self, parameters: npt.NDArray) -> Tuple[float, npt.NDArray]:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        return calculate_activity_error(parameters=parameters, compute_gradient=True, **self._activity_likelihood_kwargs)
+    def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
+        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, np.asarray(parameters).tolist())}
+        return calculate_activity_residuals(parameters=parameters, jacobian=jacobian, **self._activity_likelihood_kwargs)
 
 
 residual_function_registry.register(ActivityResidual)

@@ -160,7 +160,7 @@ def test_plot_endmember_runs(datasets_db):
 
 def _residual(dbf, datasets_db):
     from espei.error_functions.non_equilibrium_thermochemical_error import FixedConfigurationPropertyResidual
-    residuals, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    residuals, _, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
     return np.asarray(residuals)
 
 

@@ -6,6 +6,11 @@
 
 - Fit Gibbs energy parameters to Gibbs energy (`GM`) data and to the temperature dependence of `HM` and `SM` data with the new `simultaneous_gibbs_energy_fitting_description`, and to absolute data without a reference state ([\@bocklund](https://github.com/bocklund) - [issue 304](https://github.com/phasesresearchlab/espei/issues/304))
 - Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same `_FORM` and `_MIX` reference states, fixing bugs where excluded model contributions (e.g. magnetism) were handled differently between them. See the new [Reference States](https://espei.org/reference/reference_states.html) page ([\@bocklund](https://github.com/bocklund) - [issue 81](https://github.com/phasesresearchlab/espei/issues/81), [issue 305](https://github.com/phasesresearchlab/espei/issues/305))
+- Compute the Jacobians of residuals with respect to the fitted parameters with `get_residuals(parameters, jacobian=True)`, and the gradient of the likelihood with `get_likelihood_and_gradient`. `SciPyOptimizer` uses the gradient with `jac=True`, e.g. with `method="L-BFGS-B"` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
+
+### Breaking changes
+
+- `ResidualFunction.get_residuals` returns a `Residuals` named tuple of the residuals, the standard deviations of their normal distributions and, if requested, their Jacobian. ZPF residuals previously returned dataset weights instead of standard deviations. By default, `get_likelihood` is the normal log-likelihood of the residuals, which is -inf if any residual is not finite, including for fixed configuration data, which previously gave NaN ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 
 ### Bug fixes
 

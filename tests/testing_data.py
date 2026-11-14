@@ -1684,3 +1684,31 @@ PARAMETER L(BETA,A,B:VA;0) 298.15 VV0003; 6000 N !
 PARAMETER L(BETA,A:A,B;0) 298.15 8000; 6000 N !
 PARAMETER L(BETA,B:A,B;0) 298.15 8000; 6000 N !
 """
+
+
+# CR_NI_TDB with VV0000 for the magnetic BMAGN(FCC_A1,CR,NI:VA;0) and VV0001 for L(FCC_A1,CR,NI:VA;0)
+CR_NI_TDB_FITTED_MAGNETISM = "FUNCTION VV0000 300 -1.91; 6000 N !\nFUNCTION VV0001 300 8030; 6000 N !\n" + CR_NI_TDB.replace(
+    " PARAMETER BMAGN(FCC_A1,CR,NI:VA;0) 300  -1.91;", " PARAMETER BMAGN(FCC_A1,CR,NI:VA;0) 300  +VV0000;").replace(
+    " PARAMETER G(FCC_A1,CR,NI:VA;0)  300 +8030-12.8801*T;", " PARAMETER G(FCC_A1,CR,NI:VA;0)  300 +VV0001-12.8801*T;")
+
+
+# BCC_A2 + FCC_A1 at 700 K
+CR_NI_DATASET_HM_TWO_PHASE = {
+    "components": ["CR", "NI", "VA"], "phases": ["BCC_A2", "FCC_A1"], "output": "HM",
+    "conditions": {"P": 101325, "T": 700, "X_NI": [0.4]},
+    "values": [[[0.0]]],
+    "reference": "testing",
+}
+
+
+# A LIQUID tie-line with an unknown FCC_A1 composition, disordered FCC_A1 and LAVES_C15, and stoichiometric CUMG2
+CU_MG_DATASET_ZPF_EVERY_VERTEX_TYPE = {
+    "components": ["CU", "MG", "VA"], "phases": ["LIQUID", "FCC_A1", "LAVES_C15", "CUMG2", "HCP_A3"], "output": "ZPF",
+    "conditions": {"P": 101325, "T": [1337.97, 1000.0, 733.15]}, "broadcast_conditions": False,
+    "values": [
+        [["LIQUID", ["MG"], [0.0246992]], ["FCC_A1", ["MG"], [None]]],
+        [["FCC_A1", ["CU"], [0.9998], "disordered"], ["LAVES_C15", ["CU"], [0.6671], "disordered"]],
+        [["CUMG2", ["CU"], [0.3333333333]], ["HCP_A3", ["CU"], [0.005]]],
+    ],
+    "reference": "testing",
+}
