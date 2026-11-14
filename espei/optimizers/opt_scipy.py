@@ -10,7 +10,20 @@ _log = logging.getLogger(__name__)
 
 
 class SciPyOptimizer(OptimizerBase):
-    """ESPEI optimizer using SciPy's optimize.minimize function"""
+    """
+    ESPEI optimizer using SciPy's optimize.minimize function
+
+    Attributes
+    ----------
+    minimize_result : Optional[scipy.optimize.OptimizeResult]
+        Result of ``scipy.optimize.minimize`` in the last fit, e.g. whether it
+        converged and the number of iterations. None before the first fit.
+    """
+    def __init__(self, dbf):
+        super().__init__(dbf)
+        # Set by the _fit method
+        self.minimize_result = None
+
     def _fit(self, symbols, ds, method='Powell', maxiter=50, verbose=False, data_weights=None, jac=False, **kwargs):
         # Use Scipy's minimize with the Powell method to minimize the negative log-likelihood
         ctx = setup_context(self.dbf, ds, symbols, data_weights=data_weights)
