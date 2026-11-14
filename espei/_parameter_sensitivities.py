@@ -1,15 +1,17 @@
 """
-Parameter sensitivities of converged equilibria, for likelihood gradients, computed in NumPy.
+Derivatives of properties with respect to model parameters, for likelihood gradients, computed in NumPy.
 
-Signatures and return layouts follow pycalphad-core's ``Workspace.get_tangent`` and
-``Workspace.get_gradient``. Each point's solver state is rebuilt from the Workspace's results, and
-the per-phase arrays are read from the ``__getstate__`` tuples of PyCalphad's solver classes.
+``ParameterGradient(prop, names)`` is a computable property, like pycalphad's ``JanssonDerivative`` of
+``prop`` with respect to parameters, so ``Workspace.get`` computes it at equilibrium and ``IsolatedPhase``
+at a phase's constrained minimum. The response of an equilibrium to the parameters is returned as
+pycalphad's ``JanssonDerivativeDeltas``, which properties contract with their own ``jansson_derivative``.
+Each solver state is rebuilt from the composition sets, and its per-phase arrays are read from the
+``__getstate__`` tuples of PyCalphad's solver classes.
 """
 import logging
 import weakref
-from collections import OrderedDict
 from itertools import repeat
-from typing import Any, Dict, List, Optional, Sequence
+from typing import List, Sequence
 
 import numpy as np
 from symengine import lambdify, oo, zoo
@@ -20,6 +22,7 @@ from pycalphad.core.minimizer import construct_equilibrium_system
 from pycalphad.core.solver import Solver
 from pycalphad.property_framework import as_property
 from pycalphad.property_framework.computed_property import ModelComputedProperty
+from pycalphad.property_framework.types import JanssonDerivativeDeltas
 
 _log = logging.getLogger(__name__)
 
@@ -90,21 +93,6 @@ def _parameter_partials(compset, property_name, mixed=False):
     return partials
 
 
-def _points(wks):
-    """Per point: None without a converged equilibrium, else (composition sets, conditions, chemical potentials)."""
-    str_conds_keys = [str(k) for k in wks.eq.coords.keys() if k not in ('vertex', 'component', 'internal_dof')]
-    conds_keys = [None] * len(str_conds_keys)
-    for k in wks.conditions.keys():
-        conds_keys[str_conds_keys.index(str(k))] = k
-    for index, compsets in wks.enumerate_composition_sets():
-        mu = np.asarray(wks.eq.MU[index], dtype=np.float64)
-        if len(compsets) == 0 or np.any(np.isnan(mu)):
-            yield None
-            continue
-        cur_conds = OrderedDict(zip(conds_keys, [float(wks.eq.coords[b][a]) for a, b in zip(index, str_conds_keys)]))
-        yield compsets, cur_conds, mu
-
-
 def _solver_state(compsets, cur_conds, chemical_potentials):
     """SystemSpecification and recomputed SystemState of a converged point, and their checked __getstate__ tuples."""
     spec = Solver().get_system_spec(compsets, cur_conds)
@@ -119,8 +107,8 @@ def _solver_state(compsets, cur_conds, chemical_potentials):
     return spec, state, spec_tuple, state_tuple
 
 
-def _tangent(compsets, cur_conds, chemical_potentials, inputs):
-    """Tangent of one point with respect to the named parameters."""
+def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> List[JanssonDerivativeDeltas]:
+    """Response of an equilibrium to each of the named parameters at fixed conditions."""
     phase_record = compsets[0].phase_record
     indices = _parameter_indices(phase_record, inputs)
     num_inputs, num_statevars = len(indices), len(phase_record.state_variables)
@@ -184,76 +172,72 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs):
         delta_sitefracs.append(delta_y)
         # NP = phase_amt * M, in moles of atoms
         delta_phase_amounts[:, idx] = delta_formula_units[:, idx] * moles_normalization + phase_amt[idx] * (delta_y @ dM_dy)
-    return {'chemical_potentials': delta_mu, 'state_variables': delta_statevars,
-            'phase_amounts': delta_phase_amounts, 'site_fractions': delta_sitefracs}
+    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars[k], delta_parameters=None,
+                                   delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
+            for k in range(num_inputs)]
 
 
-def get_tangent(wks, inputs: Sequence[str]) -> List[Optional[Dict[str, Any]]]:
-    """Tangent sensitivities of every point's equilibrium state with respect to the named parameters."""
-    return [None if point is None else _tangent(*point, inputs) for point in _points(wks)]
+# Properties that depend on the parameters only through the equilibrium they are computed at
+_STATE_PROPERTIES = (v.ChemicalPotential,)
 
 
-def _property_gradient(prop, compsets, tangent, inputs):
-    """Contract one point's tangent with a property's partial derivatives."""
-    indices = _parameter_indices(compsets[0].phase_record, inputs)
-    if isinstance(prop, v.ChemicalPotential):
-        elements = list(compsets[0].phase_record.nonvacant_elements)
-        if prop.species.name not in elements:
-            raise NotImplementedError(f'Gradients of {prop} need a pure element')
-        return tangent['chemical_potentials'][:, elements.index(prop.species.name)]
-    phase_name, multiplicity = None, 1
-    if prop.phase_name is not None:
-        tokens = prop.phase_name.split('#')
-        phase_name, multiplicity = tokens[0], (int(tokens[1]) if len(tokens) > 1 else 1)
-    name = prop.model_attr_name.encode('utf-8')
-    num_statevars = len(compsets[0].phase_record.state_variables)
-    gradient, seen = None, 0
-    for idx, compset in enumerate(compsets):
-        if phase_name is not None:
-            if compset.phase_record.phase_name != phase_name:
+class ParameterGradient:
+    """
+    Derivatives of a property with respect to the named parameters, at fixed conditions, shape (parameters,).
+
+    The property responds to the parameters through the equilibrium, as given by its pycalphad
+    ``jansson_derivative``, and, for model properties, directly.
+    """
+    implementation_units = ''
+    display_units = ''
+
+    def __init__(self, prop, inputs: Sequence[str]):
+        self.prop = as_property(prop)
+        if not isinstance(self.prop, (ModelComputedProperty,) + _STATE_PROPERTIES):
+            raise NotImplementedError(f'Gradients of {self.prop} with respect to parameters are not implemented')
+        self.inputs = tuple(str(name) for name in inputs)
+        self.shape = (len(self.inputs),)
+        self.display_name = str(self)
+
+    def __str__(self):
+        return f'{self.prop}.[{",".join(self.inputs)}]'
+
+    def compute_property(self, compsets, cur_conds, chemical_potentials) -> np.ndarray:
+        if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
+            return np.full(self.shape, np.nan)
+        if len(self.inputs) == 0:
+            return np.zeros(0)
+        deltas = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
+        response = np.reshape([self.prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas], self.shape)
+        return response + _explicit_derivatives(self.prop, compsets, self.inputs)
+
+
+def _explicit_derivatives(prop, compsets, inputs: Sequence[str]) -> np.ndarray:
+    """Derivatives of a property at fixed degrees of freedom, over the phases its Jansson derivative takes."""
+    total = np.zeros(len(inputs))
+    if isinstance(prop, _STATE_PROPERTIES):
+        return total
+    seen = 0
+    for compset in compsets:
+        if prop.phase_name is not None:
+            if compset.phase_record.phase_name != prop.phase_name.split('#')[0]:
                 continue
             seen += 1
-            if seen != multiplicity:
+            if seen != prop.multiplicity:
                 continue
-        elif compset.NP == 0:
+        if compset.NP == 0 and not compset.fixed:
             continue
-        value, grad = np.zeros(1), np.zeros(compset.dof.shape[0])
-        compset.phase_record.prop(value, compset.dof, name)
-        if np.isnan(value[0]):
-            continue
-        compset.phase_record.prop_grad(grad, compset.dof, name)
-        partial = tangent['state_variables'] @ grad[:num_statevars] + tangent['site_fractions'][idx] @ grad[num_statevars:] \
-            + _parameter_partials(compset, prop.model_attr_name)[indices]
-        if phase_name is not None:
-            return partial
-        gradient = (0.0 if gradient is None else gradient) + tangent['phase_amounts'][:, idx] * value[0] + compset.NP * partial
-    return np.full(len(inputs), np.nan) if gradient is None else gradient
-
-
-def get_gradient(wks, prop, inputs: Sequence[str]) -> np.ndarray:
-    """Derivatives of a property with respect to the named parameters at every point."""
-    prop = as_property(prop)
-    if not isinstance(prop, (ModelComputedProperty, v.ChemicalPotential)):
-        raise NotImplementedError(f'Gradients of {prop} are not implemented')
-    gradients = []
-    for point in _points(wks):
-        if point is None:
-            gradients.append(np.full(len(inputs), np.nan))
-            continue
-        compsets, cur_conds, mu = point
-        gradients.append(_property_gradient(prop, compsets, _tangent(compsets, cur_conds, mu, inputs), inputs))
-    conds_shape = tuple(len(wks.eq.coords[str(b)]) for b in wks.condition_axis_order)
-    return np.reshape(np.asarray(gradients, dtype=np.float64), conds_shape + (len(inputs),))
+        partials = property_partials(compset, prop.model_attr_name, inputs)
+        total += partials if prop.phase_name is not None else compset.NP * partials
+    return total
 
 
 def property_partials(compset, prop: str, inputs: Sequence[str]) -> np.ndarray:
     """
     Partial derivatives of a model property with respect to the named parameters, at the CompositionSet's state variables and site fractions.
 
-    These are the derivatives of fixed-configuration properties. They are also the
-    derivatives of GM at a converged constrained minimum of a single phase, such as an
-    IsolatedPhase: by the envelope theorem, the site fractions' response to the parameters
-    does not change GM to first order, because the constraints do not depend on the parameters.
+    These are the derivatives of properties at a fixed configuration. Properties of a phase that
+    relaxes in response to the parameters need ``ParameterGradient``.
     """
     indices = _parameter_indices(compset.phase_record, inputs)
     return _parameter_partials(compset, prop)[indices]

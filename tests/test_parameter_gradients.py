@@ -5,6 +5,7 @@ Test the Jacobians of residuals with respect to the fitted parameters, and the l
 import numpy as np
 import pytest
 from pycalphad import Database, Workspace, variables as v
+from pycalphad.property_framework import IsolatedPhase
 
 from espei import _parameter_sensitivities as sensitivities
 from espei.error_functions.activity_error import ActivityResidual
@@ -43,33 +44,43 @@ def test_likelihood_gradient_from_residuals():
         FixedResiduals(residuals._replace(jacobian=None)).get_likelihood_and_gradient(np.zeros(2))
 
 
-def test_tangent_and_gradient_match_the_analytic_binary():
-    """Tangent and HM gradient at a two-phase equilibrium match the exact derivatives"""
+def test_gradients_match_the_analytic_binary():
+    """Chemical potential and HM gradients at a two-phase equilibrium match the exact derivatives"""
     dbf = Database(A_B_ANALYTIC_TDB)
     symbols = ['VV0000', 'VV0001', 'VV0002', 'VV0003', 'VV0004']
     wks = Workspace(dbf, ['A', 'B', 'VA'], ['ALPHA', 'BETA'], {v.N: 1, v.P: 101325, v.T: 900, v.X('B'): 0.3},
                     parameters=dict(zip(symbols, _parameters(dbf, symbols))))
-    tangent = sensitivities.get_tangent(wks, symbols)[0]
     # exact derivatives, solved symbolically
     dmu = [[0.2914650335580264, -0.5392055237449641], [262.3185302022238, -485.28497137046776],
            [0.18877352812872164, -0.34922792576958506], [-0.0026294876738948226, 0.012296843572457023],
            [-0.3401063929145322, 1.5905132977740268]]
     dhm = [0.16344869864498984, 109.06634905007459, 0.11029376378672937, -0.011806413300450692, 0.15365484369263027]
-    np.testing.assert_allclose(tangent['chemical_potentials'], dmu, rtol=1e-9)
-    np.testing.assert_allclose(np.ravel(sensitivities.get_gradient(wks, 'HM', symbols)), dhm, rtol=1e-9)
-    np.testing.assert_array_equal(np.ravel(sensitivities.get_gradient(wks, v.MU('B'), symbols)), tangent['chemical_potentials'][:, 1])
+    dmu_a, dmu_b, dhm_ = wks.get(*[sensitivities.ParameterGradient(prop, symbols) for prop in (v.MU('A'), v.MU('B'), 'HM')])
+    np.testing.assert_allclose(np.stack([np.ravel(dmu_a), np.ravel(dmu_b)], axis=1), dmu, rtol=1e-9)
+    np.testing.assert_allclose(np.ravel(dhm_), dhm, rtol=1e-9)
 
 
-def test_tangent_at_a_pure_element():
+def test_gradients_at_a_pure_element():
     """At pure A, rounding-level right-hand sides are not mistaken for infeasible ones"""
     dbf = Database(A_B_C_TWO_PHASE_TDB)
     symbols = ['VV0000', 'VV0001', 'VV0002']
     wks = Workspace(dbf, ['A', 'B', 'C'], ['ALPHA'], {v.N: 1, v.P: 101325, v.T: [1000, 1150], v.X('B'): 0, v.X('C'): 0},
                     parameters=dict(zip(symbols, _parameters(dbf, symbols))))
-    for tangent in sensitivities.get_tangent(wks, symbols):
-        # dMU_B/dL_AB = dMU_C/dL_AC = 1 at infinite dilution
-        np.testing.assert_allclose(tangent['chemical_potentials'], [[0, 1, 0], [0, 0, 1], [0, 0, 0]], atol=1e-5)
-        np.testing.assert_allclose(tangent['phase_amounts'], 0, atol=1e-12)
+    dmu = np.stack(wks.get(*[sensitivities.ParameterGradient(v.MU(el), symbols) for el in 'ABC']), axis=-1)
+    # dMU_B/dL_AB = dMU_C/dL_AC = 1 at infinite dilution
+    np.testing.assert_allclose(np.reshape(dmu, (2, 3, 3)), [[[0, 1, 0], [0, 0, 1], [0, 0, 0]]] * 2, atol=1e-5)
+
+
+def test_isolated_phase_gradients_follow_the_relaxing_phase():
+    """Gradients of an isolated phase include the response of its ordering, which GM's partial derivatives already account for but HM's do not"""
+    dbf = Database(AL_FE_B2_TDB)
+    wks = Workspace(dbf, ['AL', 'FE', 'VA'], ['B2_BCC'], {v.N: 1, v.P: 101325, v.T: 900, v.X('AL'): 0.35}, parameters={'VV0001': -14300.9572})
+    isolated_phase = IsolatedPhase('B2_BCC', wks=wks)
+    dgm, dhm = wks.get(*[isolated_phase(sensitivities.ParameterGradient(prop, ['VV0001'])) for prop in ('GM', 'HM')])
+    # central differences
+    np.testing.assert_allclose([np.ravel(dgm), np.ravel(dhm)], [[0.2278527484], [0.3265811383]], rtol=1e-8)
+    # GM is the phase's constrained minimum, so the response of the site fractions does not change it to first order
+    np.testing.assert_allclose(sensitivities.property_partials(isolated_phase._compset, 'GM', ['VV0001']), [0.2278527484], rtol=1e-8)
 
 
 def test_residual_jacobians_match_closed_forms():

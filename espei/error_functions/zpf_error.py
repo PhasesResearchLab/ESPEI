@@ -225,15 +225,6 @@ def _nanmean_gradient(chempots: Sequence, chempot_gradients: Sequence, num_param
         return total / counted.sum(axis=0)[:, np.newaxis]
 
 
-def _chempot_gradient(wks: Workspace, phase_record_factory: PhaseRecordFactory, elements: Sequence[str], names: Sequence[str]) -> np.ndarray:
-    """Derivatives of the chemical potentials of the elements at a single-point equilibrium, shape (elements, parameters)."""
-    tangent = sensitivities.get_tangent(wks, names)[0]
-    if tangent is None:
-        return np.full((len(elements), len(names)), np.nan)
-    nonvacant_elements = list(phase_record_factory.nonvacant_elements)
-    return tangent['chemical_potentials'][:, [nonvacant_elements.index(el) for el in elements]].T
-
-
 def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np.ndarray, approximate_equilibrium: bool = False,
                         jacobian: bool = False) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """
@@ -272,7 +263,12 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             # TODO: active_pure_elements should be replaced with wks.components when wks.components no longer includes phase constituent Species
             active_pure_elements = [list(x.constituents.keys()) for x in species]
             active_pure_elements = sorted(set(el.upper() for constituents in active_pure_elements for el in constituents) - {"VA"})
-            MU_values = [wks.get(v.MU(comp)) for comp in active_pure_elements]
+            properties = [v.MU(comp) for comp in active_pure_elements]
+            if jacobian:
+                properties += [sensitivities.ParameterGradient(v.MU(comp), names) for comp in active_pure_elements]
+            # one get computes the equilibrium's composition sets once for every property
+            values = list(wks.get_dict(*properties).values())
+            MU_values, MU_gradients = values[:len(active_pure_elements)], values[len(active_pure_elements):]
             num_phases = np.sum(wks.eq.Phase.squeeze() != '')
             Y_values = wks.eq.Y.squeeze()
             # TODO: we need better detection for equilibria low-rank composition
@@ -290,7 +286,7 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
                     _log.info("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has NaN chemical potentials %s", vertex.phase_name, vertex.comp_conds, phase_region.eq_str(), np.asarray(MU_values))
                 target_hyperplane_chempots.append(MU_values)
                 if jacobian:
-                    target_hyperplane_gradients.append(_chempot_gradient(wks, vertex.phase_record_factory, active_pure_elements, names))
+                    target_hyperplane_gradients.append([np.ravel(gradient) for gradient in MU_gradients])
     target_hyperplane_mean_chempots = np.nanmean(target_hyperplane_chempots, axis=0, dtype=np.float64)
     if jacobian:
         return target_hyperplane_mean_chempots, _nanmean_gradient(target_hyperplane_chempots, target_hyperplane_gradients, len(names))
@@ -317,8 +313,10 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
     str_statevar_dict = OrderedDict([(str(key),cond_dict[key]) for key in sorted(phase_region.potential_conds.keys(), key=str)])
     phase_record_factory = vertex.phase_record_factory
     update_phase_record_parameters(phase_record_factory, parameters)
-    # The driving force is x.MU - GM(phase), with the phase at a sampled point, a disordered
-    # configuration or its constrained minimum. Its gradient takes GM's partial derivatives at that point.
+    # The driving force is x.MU - GM(phase), with the phase at a sampled point, a disordered configuration
+    # or its constrained minimum. GM's derivatives at that configuration are those of GM itself, at the
+    # constrained minimum because it is GM's minimum (envelope theorem); other properties of an isolated
+    # phase would need sensitivities.ParameterGradient, as the phase relaxes.
     if vertex.has_missing_comp_cond:
         # We don't have the phase composition here, so we estimate the driving force.
         # Can happen if one of the composition conditions is unknown or if the phase is
