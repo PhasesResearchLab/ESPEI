@@ -12,6 +12,8 @@ import pickle
 import scipy.stats
 from tinydb import where
 
+import pycalphad
+from packaging.version import Version
 from pycalphad import Database
 
 from espei.paramselect import generate_parameters
@@ -738,3 +740,17 @@ def test_residual_parameters_follow_the_order_of_symbols_to_fit(datasets_db, res
     assert np.isfinite(likelihoods[0])
     assert np.isclose(likelihoods[1], likelihoods[0], rtol=1e-12)
 
+
+@pytest.mark.xfail(Version(pycalphad.__version__) <= Version('0.12.0'), strict=True,
+                   reason='pycalphad 0.12.0 and earlier take parameters of a disordered phase from the Database')
+def test_ordered_phase_residuals_follow_parameters_of_its_disordered_phase(datasets_db):
+    """Fitted parameters of BCC_A2 enter the residuals of B2_BCC, which includes BCC_A2 as its disordered part"""
+    datasets_db.insert(AL_FE_DATASET_HM_MIX_B2_BCC)
+    dbf = Database(AL_FE_B2_TDB)
+    residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=['VV0000', 'VV0001'])
+    # neither is the Database value
+    residuals, _, jacobian = residual_func.get_residuals(np.array([-100000.0, -12000.0]), jacobian=True)
+    # HM_MIX = L0 (x_AL x_FE - sum of endmember x_AL x_FE weighted by their site fraction products) + VV0001 (antisite terms)
+    # = L0 (0.25 - 0.82*0.25) + VV0001 (-0.09), plus magnetic terms independent of L0 and VV0001
+    np.testing.assert_allclose(jacobian, [[0.045, -0.09]], rtol=1e-10)
+    np.testing.assert_allclose(residuals, [-3094.76589603], rtol=1e-8)
