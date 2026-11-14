@@ -12,7 +12,7 @@ _log = logging.getLogger(__name__)
 class SciPyOptimizer(OptimizerBase):
     """ESPEI optimizer using SciPy's optimize.minimize function"""
     def _fit(self, symbols, ds, method='Powell', maxiter=50, verbose=False, data_weights=None, jac=False, **kwargs):
-        # Use Scipy's minimize with the Powell method to optimize Lnprob
+        # Use Scipy's minimize with the Powell method to minimize the negative log-likelihood
         ctx = setup_context(self.dbf, ds, symbols, data_weights=data_weights)
 
         symbols_to_fit = ctx['symbols_to_fit']
@@ -33,6 +33,7 @@ class SciPyOptimizer(OptimizerBase):
 
     @staticmethod
     def predict(params, ctx):
+        """Negative log-likelihood, for scipy.optimize.minimize."""
         starttime = time.time()
         lnlike = 0.0
         likelihoods = {}
