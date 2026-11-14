@@ -906,6 +906,8 @@ CR_FE_HM_MIX_EXCLUDED_MAG = {
 "excluded_model_contributions": ["mag"]
 }
 
+# Same mixture as CR_FE_HM_MIX_EXCLUDED_MAG, with the magnetic contribution of
+# CR_FE_INITIAL_TDB_CONTRIBUTIONS in both the mixture and the pure CR and FE endmembers
 CR_FE_HM_MIX_WITH_MAG = {
 "components": ["CR", "FE", "VA"],"phases": ["BCC_A2"],
 "solver": {"mode": "manual", "sublattice_site_ratios": [1, 3],
@@ -913,7 +915,7 @@ CR_FE_HM_MIX_WITH_MAG = {
 "sublattice_occupancies": [[[0.5, 0.5], 1.0]]},
 "conditions": {"P": 101325, "T": 300},
 "output": "HM_MIX",
-"values": [[[7128.41104097]]]
+"values": [[[11647.39099434]]]
 }
 
 CR_FE_INITIAL_TDB_CONTRIBUTIONS = """$ Cr-Fe database with only magnetic parts

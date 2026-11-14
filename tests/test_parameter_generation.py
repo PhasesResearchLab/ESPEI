@@ -6,7 +6,7 @@ from tinydb.storages import MemoryStorage
 import numpy as np
 from pycalphad import Database, Model, variables as v
 import scipy
-from symengine import Symbol
+from symengine import S, Symbol, log
 
 from espei.logger import config_logger
 from espei.paramselect import generate_parameters
@@ -89,6 +89,41 @@ def test_formation_energies_are_fit(datasets_db):
     assert dbf.symbols['VV0000'] == -0.9  # heat capacity
     assert dbf.symbols['VV0001'] == 12.0278  # entropy
     assert dbf.symbols['VV0002'] == -15268.3  # enthalpy
+
+
+def test_heat_capacity_terms_of_different_magnitudes_are_fit(datasets_db):
+    """Heat capacity terms spanning many orders of magnitude are all recovered from exact formation data."""
+    # Formation Gibbs energy of Cu2Mg (G - 2*GHSERCU - GHSERMG for 298.15 K < T < 923 K) from
+    # the Cu-Mg assessment in pycalphad's cumg.tdb (M. Palumbo, T. Abe and K. Hashimoto, NIMS 2008).
+    # The heat capacity features (-1, -2*T, -2/T**2, -6*T**2) are poorly conditioned.
+    features = [S.One, v.T, v.T*log(v.T), v.T**2, v.T**(-1), v.T**3]
+    coefficients = [-30782.734, -39.917831, 5.1333452, 0.00430863, -40404.0, -4.524307e-06]
+    gm_form = sum(c*f for c, f in zip(coefficients, features)) / 3  # per mole of atoms
+    properties = {
+        "HM_FORM": gm_form - v.T*gm_form.diff(v.T),
+        "SM_FORM": -gm_form.diff(v.T),
+        "CPM_FORM": -v.T*gm_form.diff(v.T).diff(v.T),
+    }
+    temperatures = {"HM_FORM": [298.15], "SM_FORM": [298.15], "CPM_FORM": [298.15] + list(range(300, 901, 50))}
+    for output, prop in properties.items():
+        datasets_db.insert({
+            "components": ["CU", "MG"],
+            "phases": ["CU2MG"],
+            "solver": {"sublattice_site_ratios": [2, 1], "sublattice_configurations": [["CU", "MG"]], "mode": "manual"},
+            "conditions": {"P": 101325, "T": temperatures[output]},
+            "output": output,
+            "values": [[[float(prop.subs({v.T: T}))] for T in temperatures[output]]],
+        })
+    phase_models = {"components": ["CU", "MG"], "phases": {"CU2MG": {"sublattice_model": [["CU"], ["MG"]], "sublattice_site_ratios": [2, 1]}}}
+
+    dbf = generate_parameters(phase_models, datasets_db, 'SGTE91', 'linear')
+
+    (param,) = dbf._parameters.search((where('parameter_type') == 'G') & (where('phase_name') == 'CU2MG'))
+    fitted_symbols = {Symbol(name): value for name, value in dbf.symbols.items() if name.startswith('VV')}
+    fitted_gm_form = S(param['parameter']).xreplace(fitted_symbols).xreplace({Symbol('GHSERCU'): 0, Symbol('GHSERMG'): 0})
+    fitted_coefficients = fitted_gm_form.as_coefficients_dict()
+    for feature, coefficient in zip(features, coefficients):
+        assert float(fitted_coefficients[feature]) == pytest.approx(coefficient, rel=1e-5), feature
 
 
 def test_mixing_energies_are_fit(datasets_db):
@@ -843,7 +878,11 @@ def test_molar_volume_model_fits(datasets_db):
     V0_tern_truth = 0.99e-5  # from data
     assert np.isclose(V0_tern, V0_tern_truth, atol=1e-14)
 
-    VM_tern_em_mix = float(mod.VM.subs({v.T: 298.15, **tern_Mo33_Ta33_W33, **mod._symbols}).evalf()) - float(mod.endmember_reference_model.VM.subs({v.T: 298.15, **tern_Mo33_Ta33_W33, **mod._symbols}).evalf())
+    # VM_MIX is relative to the mechanical mixture of the pure endmembers' VM
+    VM_tern_em_mix = float(mod.VM.subs({v.T: 298.15, **tern_Mo33_Ta33_W33, **mod._symbols}).evalf())
+    for el in ["MO", "TA", "W"]:
+        pure_el = {v.Y("BCC_A2", 0, sp): float(sp == el) for sp in ["MO", "TA", "W"]}
+        VM_tern_em_mix -= 0.333333 * float(mod.VM.subs({v.T: 298.15, **pure_el, **mod._symbols}).evalf())
     VM_tern_em_mix_truth = 1.0e-6  # from data
     assert np.isclose(VM_tern_em_mix, VM_tern_em_mix_truth, atol=1e-14)
 
@@ -897,3 +936,87 @@ def test_molar_volume_mixing_and_absolute_value_produce_the_same_parameter(datas
     assert np.isclose(dbf.symbols['VV0000'], 1e-5, atol=1e-14)
     assert np.isclose(dbf.symbols['VV0001'], 2e-5, atol=1e-14)
     assert np.isclose(dbf.symbols['VV0002'], 4 * -0.05e-5, atol=1e-14)
+
+
+def test_other_parameters_are_fit_for_endmembers_with_gibbs_energy_in_initial_database(datasets_db):
+    """Endmembers with a Gibbs energy in the initial database still have other parameter types fit"""
+    initial_dbf = Database("""
+    ELEMENT TA BCC_A2 180.95 5681.9 41.472 !
+    TYPE_DEFINITION % SEQ * !
+    PHASE BCC_A2 % 1 1 !
+    CONSTITUENT BCC_A2 :TA: !
+    PARAMETER G(BCC_A2,TA;0) 298.15 GHSERTA; 6000 N !
+    """)
+    datasets_db.insert({
+        "components": ["TA"], "phases": ["BCC_A2"],
+        "conditions": {"P": 101315, "T": 298.15},
+        "output": "V0", "values": [[[1e-5]]],
+        "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_configurations": [["TA"]], "sublattice_occupancies": [[1.0]]},
+    })
+    phase_models = {"components": ["TA"], "phases": {"BCC_A2": {"sublattice_model": [["TA"]], "sublattice_site_ratios": [1]}}}
+    dbf = generate_parameters(phase_models, datasets_db, 'SGTE91', 'linear', dbf=initial_dbf, fitting_description=molar_volume_gibbs_energy_fitting_description)
+    assert len(dbf._parameters.search(where('parameter_type') == 'G')) == 1
+    assert len(dbf._parameters.search(where('parameter_type') == 'V0')) == 1
+    assert np.isclose(dbf.symbols['VV0000'], 1e-5, atol=1e-14)
+
+
+def test_species_parameters_are_fit(datasets_db):
+    """Species endmembers are fit relative to the GHSER functions of their elements."""
+    phase_models = {
+        "components": ["LI", "SN"],
+        "species": {"LI4SN": {"constituents": {"LI": 4, "SN": 1}}},
+        "phases": {"LIQUID": {"sublattice_model": [["LI", "LI4SN", "SN"]], "sublattice_site_ratios": [1]}},
+    }
+    solver = {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_configurations": [["LI4SN"]]}
+    # G(LIQUID,LI4SN) = 4 GHSERLI + GHSERSN - 50000 + 10 T and L0(LI4SN,SN) = -20000, per mole of formula
+    datasets_db.insert({"components": ["LI", "SN"], "phases": ["LIQUID"], "solver": solver, "output": "HM_FORM",
+                        "conditions": {"P": 101325, "T": 1000}, "values": [[[-50000 / 5]]]})
+    datasets_db.insert({"components": ["LI", "SN"], "phases": ["LIQUID"], "solver": solver, "output": "SM_FORM",
+                        "conditions": {"P": 101325, "T": 1000}, "values": [[[-10 / 5]]]})
+    datasets_db.insert({"components": ["LI", "SN"], "phases": ["LIQUID"], "output": "HM_MIX",
+                        "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_configurations": [[["LI4SN", "SN"]]], "sublattice_occupancies": [[[0.5, 0.5]]]},
+                        "conditions": {"P": 101325, "T": 1000}, "values": [[[-20000 * 0.5 * 0.5 / (0.5 * 5 + 0.5 * 1)]]]})
+
+    dbf = generate_parameters(phase_models, datasets_db, 'SGTE91', 'linear')
+
+    params = dbf._parameters.search((where('phase_name') == 'LIQUID') & (where('parameter_type') == 'G') & (where('constituent_array') == ((v.Species('LI4SN'),),)))
+    assert len(params) == 1
+    assert params[0]['parameter'].diff(Symbol('GHSERLI')) == 4.0
+    assert params[0]['parameter'].diff(Symbol('GHSERSN')) == 1.0
+    assert dbf.symbols['VV0000'] == 10.0  # entropy
+    assert dbf.symbols['VV0001'] == -50000.0  # enthalpy
+    assert dbf.symbols['VV0002'] == -20000.0  # L0(LI4SN,SN)
+
+
+def test_species_parameters_in_input_database_are_not_duplicated(datasets_db):
+    """Species named unlike their formulas are matched by name to the parameters of the input database."""
+    phase_models = {
+        "components": ["CU", "MG", "VA"],
+        "phases": {"LIQUID": {"sublattice_model": [["COMPA", "COMPB", "COMPC"]], "sublattice_site_ratios": [1]}},
+    }
+    dbf = generate_parameters(phase_models, datasets_db, 'SGTE91', 'linear', dbf=Database.from_string(CU_MG_TDB_ASSOC, fmt='tdb'))
+
+    params = dbf._parameters.search((where('phase_name') == 'LIQUID') & (where('parameter_type') == 'G'))
+    endmembers = {p['constituent_array'][0][0].name: p['parameter'] for p in params if len(p['constituent_array'][0]) == 1}
+    assert len(endmembers) == len([p for p in params if len(p['constituent_array'][0]) == 1])
+    assert sorted(endmembers) == ['COMPA', 'COMPB', 'COMPC']
+    # COMPB is CU1MG2 and has no parameter in the input database
+    assert endmembers['COMPB'] == 1.0*Symbol('GHSERCU') + 2.0*Symbol('GHSERMG')
+
+
+def test_fitting_steps_that_share_features_add_their_coefficients(datasets_db):
+    """A step fitting a feature that a previous step fit (e.g. the constant of StepHM and StepGM) adds to it"""
+    from espei.parameter_selection.fitting_descriptions import ModelFittingDescription
+    from espei.parameter_selection.fitting_steps import StepSM, StepHM, StepGM
+    # CUMG2 Gibbs energy of formation is -28620 + 1.859733*T J/mol-formula with 3 mol-atoms/mol-formula
+    solver = {"mode": "manual", "sublattice_site_ratios": [1, 2], "sublattice_configurations": [["CU", "MG"]]}
+    for output, T, value in [("HM_FORM", 298.15, -28620/3), ("SM_FORM", 298.15, -1.859733/3), ("GM_FORM", [298.15, 600.0], [(-28620 + 1.859733*T)/3 for T in (298.15, 600.0)])]:
+        values = [[[val] for val in np.atleast_1d(value)]]
+        datasets_db.insert({"components": ["CU", "MG"], "phases": ["CUMG2"], "solver": solver, "output": output, "conditions": {"P": 101325, "T": T}, "values": values})
+    phase_models = {"components": ["CU", "MG"], "phases": {"CUMG2": {"sublattice_model": [["CU"], ["MG"]], "sublattice_site_ratios": [1, 2]}}}
+    dbf = generate_parameters(phase_models, datasets_db, 'SGTE91', 'linear', fitting_description=ModelFittingDescription([StepSM, StepHM, StepGM]))
+    param = dbf._parameters.search(where('parameter_type') == 'G')[0]['parameter']
+    fitted = param.xreplace({Symbol(s): val for s, val in dbf.symbols.items() if s.startswith('VV')})
+    fitted = fitted.xreplace({Symbol('GHSERCU'): 0, Symbol('GHSERMG'): 0})
+    for T in (298.15, 600.0):
+        assert np.isclose(float(fitted.xreplace({v.T: T})), -28620 + 1.859733*T, atol=0.5)

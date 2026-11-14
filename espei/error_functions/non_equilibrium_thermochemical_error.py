@@ -1,5 +1,5 @@
 """
-Calculate error due to thermochemical quantities: heat capacity, entropy, enthalpy.
+Calculate error due to thermochemical quantities: heat capacity, entropy, enthalpy, Gibbs energy.
 """
 
 import logging
@@ -13,8 +13,8 @@ import numpy.typing as npt
 from symengine import Symbol
 from tinydb import where
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
-from pycalphad import Database, Model, ReferenceState, variables as v
-from pycalphad.core.utils import unpack_species, get_pure_elements, filter_phases
+from pycalphad import Database, Model, variables as v
+from pycalphad.core.utils import unpack_species, filter_phases
 from pycalphad import Workspace
 from pycalphad.property_framework import IsolatedPhase
 from pycalphad.property_framework.metaproperties import find_first_compset
@@ -26,12 +26,21 @@ from espei.datasets import Dataset
 from espei.core_utils import ravel_conditions, get_prop_data, filter_temperatures
 from espei.parameter_selection.redlich_kister import calc_interaction_product
 from espei.phase_models import PhaseModelSpecification
+from espei.reference_states import _set_referenced_property
 from espei.sublattice_tools import canonicalize, recursive_tuplify, tuplify
 from espei.typing import SymbolName
 from espei.utils import database_symbols_to_fit, PickleableTinyDB
 from .residual_base import ResidualFunction, gaussian_likelihood_gradient, residual_function_registry
 
 _log = logging.getLogger(__name__)
+
+# Standard deviations of GM, HM, SM and CPM data, estimated from NIST TRC uncertainties
+PROPERTY_STD_DEVIATION = {
+    'GM': 500.0,  # J/mol
+    'HM': 500.0,  # J/mol
+    'SM': 0.2,  # J/K-mol
+    'CPM': 0.2,  # J/K-mol
+}
 
 class NoSolveSolver(Solver):
     def solve(self, composition_sets, conditions):
@@ -289,18 +298,9 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
 
     species_comps = set(unpack_species(dbf, comps))
 
-    # estimated from NIST TRC uncertainties
-    property_std_deviation = {
-        'HM': 500.0/weight_dict.get('HM', 1.0),  # J/mol
-        'SM':   0.2/weight_dict.get('SM', 1.0),  # J/K-mol
-        'CPM':  0.2/weight_dict.get('CPM', 1.0),  # J/K-mol
-    }
-    properties = ['HM_FORM', 'SM_FORM', 'CPM_FORM', 'HM_MIX', 'SM_MIX', 'CPM_MIX']
+    property_std_deviation = {prop: std/weight_dict.get(prop, 1.0) for prop, std in PROPERTY_STD_DEVIATION.items()}
+    properties = ['GM', 'HM', 'SM', 'CPM', 'GM_FORM', 'HM_FORM', 'SM_FORM', 'CPM_FORM', 'GM_MIX', 'HM_MIX', 'SM_MIX', 'CPM_MIX']
 
-    ref_states = []
-    for el in get_pure_elements(dbf, comps):
-        ref_state = ReferenceState(el, dbf.refstates[el]['phase'])
-        ref_states.append(ref_state)
     all_data_dicts = []
     for phase_name in phases:
         if phase_name not in dbf.phases:
@@ -322,30 +322,21 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
                     # species, calculate_dict, phase_record_factory, model, output, weights
                 }
                 # get all the data with these model exclusions
+                exc_search = where('excluded_model_contributions').test(lambda x: tuple(sorted(set(x))) == exclusion)
                 if exclusion == tuple([]):
-                    exc_search = (~where('excluded_model_contributions').exists()) & (where('solver').exists())
-                else:
-                    exc_search = (where('excluded_model_contributions').test(lambda x: tuple(sorted(set(x))) == exclusion)) & (where('solver').exists())
+                    # datasets without excluded_model_contributions also exclude nothing
+                    exc_search = exc_search | ~where('excluded_model_contributions').exists()
+                exc_search = exc_search & where('solver').exists()
                 curr_data = get_prop_data(comps, phase_name, prop, datasets, additional_query=exc_search)
                 curr_data = filter_sublattice_configurations(curr_data, constituents)
                 curr_data = filter_temperatures(curr_data)
                 calculate_dict = get_prop_samples(curr_data, constituents)
                 model_cls = model.get(phase_name, Model)
                 mod = model_cls(dbf, comps, phase_name, parameters=symbols_to_fit)
-                # exclude contributions before shift_reference_state, which builds the _FORM properties from them
+                # Excluded contributions are removed from both the phase and its reference state
                 for contrib in exclusion:
                     mod.models[contrib] = symengine.S.Zero
-                    try:
-                        # TODO: we can remove this try/except block when pycalphad 0.8.5
-                        # is released with these internal API changes
-                        mod.endmember_reference_model.models[contrib] = symengine.S.Zero
-                    except AttributeError:
-                        mod.reference_model.models[contrib] = symengine.S.Zero
-                if prop.endswith('_FORM'):
-                    output = ''.join(prop.split('_')[:-1])+"R"
-                    mod.shift_reference_state(ref_states, dbf, contrib_mods={e: symengine.S.Zero for e in exclusion})
-                else:
-                    output = prop
+                output = _set_referenced_property(mod, prop, exclusion, dbf=dbf, model_classes=model, parameters=symbols_to_fit)
                 model_dict = {phase_name: mod}
                 species = sorted(unpack_species(dbf, comps), key=str)
                 data_dict['species'] = species
@@ -416,7 +407,8 @@ def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfig
         # We then get a composition set and we use a special "NoSolveSolver" to
         # ensure that we don't change from the data-specified DOF.
         compset = find_first_compset(phase_name, wks)
-        new_sitefracs = np.array([sf for _, sf in sorted(dof.items(), key=lambda y: (y[0].phase_name, y[0].sublattice_index, y[0].species.name))])
+        # same order as Model.site_fractions
+        new_sitefracs = np.array([sf for _, sf in sorted(dof.items(), key=lambda y: str(y[0]))])
         new_statevars = np.array(compset.dof[:len(compset.phase_record.state_variables)])  # no updates expected
         compset.update(new_sitefracs, 1.0, new_statevars)
         iso_phase = IsolatedPhase(compset, wks=wks)
@@ -496,7 +488,7 @@ class FixedConfigurationPropertyResidual(ResidualFunction):
             comps = sorted(phase_models.components)
             model_dict = phase_models.get_model_dict()
         else:
-            comps = sorted(database.elements)
+            comps = sorted(set(database.elements) - {'/-'})
             model_dict = dict()
         phases = sorted(filter_phases(database, unpack_species(database, comps), database.phases.keys()))
         if symbols_to_fit is None:

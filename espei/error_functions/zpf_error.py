@@ -544,6 +544,8 @@ class ZPFResidual(ResidualFunction):
         self._sorted_order = np.argsort(symbols_to_fit)
 
     def get_residuals(self, parameters: ArrayLike) -> Tuple[List[float], List[float]]:
+        if len(self.zpf_data) == 0:
+            return [], []
         parameters = np.asarray(parameters)[self._sorted_order]
         driving_forces, weights = calculate_zpf_driving_forces(self.zpf_data, parameters, short_circuit=True)
         # Driving forces and weights are 2D ragged arrays with the shape (len(zpf_data), len(zpf_data['values']))
