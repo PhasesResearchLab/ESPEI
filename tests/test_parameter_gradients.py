@@ -55,9 +55,9 @@ def test_gradients_match_the_analytic_binary():
            [0.18877352812872164, -0.34922792576958506], [-0.0026294876738948226, 0.012296843572457023],
            [-0.3401063929145322, 1.5905132977740268]]
     dhm = [0.16344869864498984, 109.06634905007459, 0.11029376378672937, -0.011806413300450692, 0.15365484369263027]
-    dmu_a, dmu_b, dhm_ = wks.get(*[sensitivities.ParameterGradient(prop, symbols) for prop in (v.MU('A'), v.MU('B'), 'HM')])
-    np.testing.assert_allclose(np.stack([np.ravel(dmu_a), np.ravel(dmu_b)], axis=1), dmu, rtol=1e-9)
-    np.testing.assert_allclose(np.ravel(dhm_), dhm, rtol=1e-9)
+    dmu_a, dmu_b, dhm_ = wks.get(sensitivities.ParameterGradient([v.MU('A'), v.MU('B'), 'HM'], symbols))
+    np.testing.assert_allclose(np.stack([dmu_a, dmu_b], axis=1), dmu, rtol=1e-9)
+    np.testing.assert_allclose(dhm_, dhm, rtol=1e-9)
 
 
 def test_gradients_at_a_pure_element():
@@ -66,9 +66,9 @@ def test_gradients_at_a_pure_element():
     symbols = ['VV0000', 'VV0001', 'VV0002']
     wks = Workspace(dbf, ['A', 'B', 'C'], ['ALPHA'], {v.N: 1, v.P: 101325, v.T: [1000, 1150], v.X('B'): 0, v.X('C'): 0},
                     parameters=dict(zip(symbols, _parameters(dbf, symbols))))
-    dmu = np.stack(wks.get(*[sensitivities.ParameterGradient(v.MU(el), symbols) for el in 'ABC']), axis=-1)
+    dmu = wks.get(sensitivities.ParameterGradient([v.MU(el) for el in 'ABC'], symbols))
     # dMU_B/dL_AB = dMU_C/dL_AC = 1 at infinite dilution
-    np.testing.assert_allclose(np.reshape(dmu, (2, 3, 3)), [[[0, 1, 0], [0, 0, 1], [0, 0, 0]]] * 2, atol=1e-5)
+    np.testing.assert_allclose(dmu, [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]] * 2, atol=1e-5)
 
 
 def test_isolated_phase_gradients_follow_the_relaxing_phase():
@@ -76,11 +76,11 @@ def test_isolated_phase_gradients_follow_the_relaxing_phase():
     dbf = Database(AL_FE_B2_TDB)
     wks = Workspace(dbf, ['AL', 'FE', 'VA'], ['B2_BCC'], {v.N: 1, v.P: 101325, v.T: 900, v.X('AL'): 0.35}, parameters={'VV0001': -14300.9572})
     isolated_phase = IsolatedPhase('B2_BCC', wks=wks)
-    dgm, dhm = wks.get(*[isolated_phase(sensitivities.ParameterGradient(prop, ['VV0001'])) for prop in ('GM', 'HM')])
+    gradients = wks.get(isolated_phase(sensitivities.ParameterGradient(['GM', 'HM'], ['VV0001'])))
     # central differences
-    np.testing.assert_allclose([np.ravel(dgm), np.ravel(dhm)], [[0.2278527484], [0.3265811383]], rtol=1e-8)
+    np.testing.assert_allclose(gradients, [[0.2278527484], [0.3265811383]], rtol=1e-8)
     # GM is the phase's constrained minimum, so the response of the site fractions does not change it to first order
-    np.testing.assert_allclose(sensitivities.property_partials(isolated_phase._compset, 'GM', ['VV0001']), [0.2278527484], rtol=1e-8)
+    np.testing.assert_allclose(sensitivities.property_partials(isolated_phase._compset.phase_record, isolated_phase._compset.dof, 'GM', ['VV0001']), [0.2278527484], rtol=1e-8)
 
 
 def test_residual_jacobians_match_closed_forms():

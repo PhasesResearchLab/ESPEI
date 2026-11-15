@@ -119,7 +119,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
             wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions=conds, parameters=parameters)
             dataset_computed_chempots.append(wks_sample.get(v.MU(acr_component)))
             if jacobian:
-                dataset_gradients.append(np.ravel(wks_sample.get(sensitivities.ParameterGradient(v.MU(acr_component), names))))
+                dataset_gradients.append(np.ravel(wks_sample.get(sensitivities.ParameterGradient([v.MU(acr_component)], names))))
 
         # calculate target chempots
         dataset_activities = np.array(ds['values']).flatten()
@@ -129,7 +129,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         scales = np.full(residuals.shape, std_dev / data_weight / ds.get("weight", 1.0))
         if jacobian:
             # the target chemical potentials move with the reference state's
-            ref_gradient = np.ravel(wks_ref.get(sensitivities.ParameterGradient(v.MU(acr_component), names)))
+            ref_gradient = np.ravel(wks_ref.get(sensitivities.ParameterGradient([v.MU(acr_component)], names)))
             dataset_residuals.append(Residuals(residuals, scales, np.reshape(dataset_gradients, (residuals.size, len(names))) - ref_gradient))
         else:
             dataset_residuals.append(Residuals(residuals, scales))

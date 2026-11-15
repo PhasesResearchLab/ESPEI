@@ -1,17 +1,17 @@
 """
 Derivatives of properties with respect to model parameters, for likelihood gradients, computed in NumPy.
 
-``ParameterGradient(prop, names)`` is a computable property, like pycalphad's ``JanssonDerivative`` of
-``prop`` with respect to parameters, so ``Workspace.get`` computes it at equilibrium and ``IsolatedPhase``
-at a phase's constrained minimum. The response of an equilibrium to the parameters is returned as
-pycalphad's ``JanssonDerivativeDeltas``, which properties contract with their own ``jansson_derivative``.
+``ParameterGradient(props, names)`` is a computable property, like pycalphad's ``JanssonDerivative`` of
+each of ``props`` with respect to parameters, so ``Workspace.get`` computes it at equilibrium and ``IsolatedPhase``
+at a phase's constrained minimum. The response of an equilibrium to the parameters is solved once per point and
+returned as pycalphad's ``JanssonDerivativeDeltas``, which properties contract with their own ``jansson_derivative``.
 Each solver state is rebuilt from the composition sets, and its per-phase arrays are read from the
 ``__getstate__`` tuples of PyCalphad's solver classes.
 """
 import logging
 import weakref
 from itertools import repeat
-from typing import List, Sequence
+from typing import List, Sequence, Tuple
 
 import numpy as np
 from symengine import lambdify, oo, zoo
@@ -28,7 +28,7 @@ _log = logging.getLogger(__name__)
 
 # Positions in the __getstate__ tuples of pycalphad/core/minimizer.pyx
 _COMPSET_STATE_LENGTH = 16
-_E_MATRIX, _MASS_JAC, _C_STATEVARS, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 5, 7, 9, 10, 11, 13
+_E_MATRIX, _MASS_JAC, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 5, 7, 10, 11, 13
 _SYSTEM_STATE_LENGTH = 19
 _PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 7, 16, 17, 18
 _SYSTEM_SPEC_LENGTH = 11
@@ -79,17 +79,23 @@ def _parameter_indices(phase_record, inputs: Sequence[str]) -> np.ndarray:
     return np.array([positions[str(name)] for name in inputs], dtype=int)
 
 
-def _parameter_partials(compset, property_name, mixed=False):
-    """dZ/dtheta (and d2Z/dy dtheta) of a phase's model property at its degrees of freedom, for every parameter."""
-    phase_record = compset.phase_record
+def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Sequence[str], mixed=False):
+    """
+    Partial derivatives of a phase's model property with respect to the named parameters, at the state variables and site
+    fractions ``dof``, and, with ``mixed``, those of its site fraction derivatives, shape (parameters, site fractions).
+
+    These are the derivatives of properties at a fixed configuration. Properties of a phase that
+    relaxes in response to the parameters need ``ParameterGradient``.
+    """
+    indices = _parameter_indices(phase_record, inputs)
     num_params = len(phase_record.phase_record_factory.param_symbols)
     if num_params == 0:
         return (np.zeros(0), np.zeros((0, phase_record.phase_dof))) if mixed else np.zeros(0)
-    grad, grad_mixed = _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, property_name, mixed)
-    inp = np.concatenate([np.asarray(compset.dof, dtype=np.float64), np.asarray(phase_record.parameters, dtype=np.float64)])
-    partials = np.reshape(grad(inp), (num_params,))
+    grad, grad_mixed = _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, prop, mixed)
+    inp = np.concatenate([np.asarray(dof, dtype=np.float64), np.asarray(phase_record.parameters, dtype=np.float64)])
+    partials = np.reshape(grad(inp), (num_params,))[indices]
     if mixed:
-        return partials, np.reshape(grad_mixed(inp), (num_params, phase_record.phase_dof))
+        return partials, np.reshape(grad_mixed(inp), (num_params, phase_record.phase_dof))[indices]
     return partials
 
 
@@ -107,12 +113,18 @@ def _solver_state(compsets, cur_conds, chemical_potentials):
     return spec, state, spec_tuple, state_tuple
 
 
-def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> List[JanssonDerivativeDeltas]:
-    """Response of an equilibrium to each of the named parameters at fixed conditions."""
+def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[JanssonDerivativeDeltas], np.ndarray]:
+    """
+    Response of an equilibrium to the named parameters at fixed conditions.
+
+    Only the parameters of the phases' energies at this point move it. Returns their JanssonDerivativeDeltas,
+    then the zero response of the others, and the position of each parameter's response in that list.
+    """
     phase_record = compsets[0].phase_record
-    indices = _parameter_indices(phase_record, inputs)
-    num_inputs, num_statevars = len(indices), len(phase_record.state_variables)
-    num_components = len(phase_record.nonvacant_elements)
+    num_statevars, num_components = len(phase_record.state_variables), len(phase_record.nonvacant_elements)
+    partials = [property_partials(compset.phase_record, compset.dof, 'G', inputs, mixed=True) for compset in compsets]
+    moving = np.flatnonzero(np.any([(dG != 0) | np.any(d2G != 0, axis=1) for dG, d2G in partials], axis=0))
+    num_inputs = len(moving)
     spec, state, spec_tuple, state_tuple = _solver_state(compsets, cur_conds, chemical_potentials)
     coefficients = np.asarray(spec_tuple[_MOLE_FRACTION_COEFFICIENTS]).reshape(-1, num_components)
     free_mu = np.asarray(spec_tuple[_FREE_CHEMICAL_POTENTIALS], dtype=int)
@@ -123,23 +135,20 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> List[JanssonDe
     J, _ = construct_equilibrium_system(spec, state, 0)
     # The parameters' columns of the equilibrium matrix, as if they were free state variables
     columns = np.zeros((J.shape[0], num_inputs))
-    c_parameters, compset_arrays = [], []
-    for idx, compset in enumerate(compsets):
+    compset_arrays = []
+    for idx, (compset, (dG, d2G)) in enumerate(zip(compsets, partials)):
         cs_tuple = state.cs_states[idx].__getstate__()
         num_dof = compset.phase_record.phase_dof
-        E, mass_jac = np.asarray(cs_tuple[_E_MATRIX]), np.asarray(cs_tuple[_MASS_JAC])
-        c_statevars, c_component = np.asarray(cs_tuple[_C_STATEVARS]), np.asarray(cs_tuple[_C_COMPONENT])
+        E, mass_jac, c_component = np.asarray(cs_tuple[_E_MATRIX]), np.asarray(cs_tuple[_MASS_JAC]), np.asarray(cs_tuple[_C_COMPONENT])
         moles_normalization_grad = np.asarray(cs_tuple[_MOLES_NORMALIZATION_GRAD])
         if (len(cs_tuple) != _COMPSET_STATE_LENGTH or E.shape[0] < num_dof or mass_jac.shape != (num_components, num_statevars + num_dof)
-                or c_component.shape != (num_components, num_dof) or c_statevars.shape != (num_dof, num_statevars)):
+                or c_component.shape != (num_components, num_dof)):
             raise RuntimeError('Unexpected CompsetState layout')
-        dG, d2G = _parameter_partials(compset, 'G', mixed=True)
-        c_theta = -E[:num_dof, :num_dof] @ d2G[indices].T
-        c_parameters.append(c_theta)
-        compset_arrays.append((c_statevars, c_component, cs_tuple[_MOLES_NORMALIZATION], moles_normalization_grad[num_statevars:]))
+        c_theta = -E[:num_dof, :num_dof] @ d2G[moving].T
+        compset_arrays.append((c_component, c_theta, cs_tuple[_MOLES_NORMALIZATION], moles_normalization_grad[num_statevars:]))
         if idx not in free_stable:
             continue
-        columns[free_stable.index(idx)] = -dG[indices]
+        columns[free_stable.index(idx)] = -dG[moving]
         dM = mass_jac[:, num_statevars:]
         columns[num_phases:num_phases + num_molefracs] += (phase_amt[idx] / system_amount) * \
             (coefficients @ (dM - np.outer(mole_fractions, moles_normalization_grad[num_statevars:]))) @ c_theta
@@ -157,24 +166,27 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> List[JanssonDe
         infeasible = (residuals > 1e-3 * np.linalg.norm(rhs, axis=0)) & (residuals > rounding)
         if np.any(infeasible):
             _log.warning('The equilibrium at %s with phases %s has no tangent for %s, whose gradients are NaN. Relative residuals of the tangent system: %s',
-                         dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], [str(inputs[i]) for i in np.flatnonzero(infeasible)],
+                         dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], [str(inputs[moving[i]]) for i in np.flatnonzero(infeasible)],
                          residuals[infeasible] / np.linalg.norm(rhs, axis=0)[infeasible])
         solution[:, infeasible] = np.nan
-    delta_mu = np.zeros((num_inputs, num_components))
-    delta_mu[:, free_mu] = solution[:len(free_mu)].T
-    delta_statevars = np.zeros((num_inputs, num_statevars))
-    delta_formula_units = np.zeros((num_inputs, len(compsets)))
-    delta_formula_units[:, free_stable] = solution[len(free_mu):len(free_mu) + num_phases].T
-    delta_phase_amounts = np.zeros((num_inputs, len(compsets)))
+    # the last row is the zero response
+    delta_mu = np.zeros((num_inputs + 1, num_components))
+    delta_mu[:num_inputs, free_mu] = solution[:len(free_mu)].T
+    delta_formula_units = np.zeros((num_inputs + 1, len(compsets)))
+    delta_formula_units[:num_inputs, free_stable] = solution[len(free_mu):len(free_mu) + num_phases].T
+    delta_phase_amounts = np.zeros((num_inputs + 1, len(compsets)))
     delta_sitefracs = []
-    for idx, (c_statevars, c_component, moles_normalization, dM_dy) in enumerate(compset_arrays):
-        delta_y = delta_mu @ c_component + delta_statevars @ c_statevars.T + c_parameters[idx].T
+    for idx, (c_component, c_theta, moles_normalization, dM_dy) in enumerate(compset_arrays):
+        delta_y = delta_mu @ c_component
+        delta_y[:num_inputs] += c_theta.T
         delta_sitefracs.append(delta_y)
         # NP = phase_amt * M, in moles of atoms
         delta_phase_amounts[:, idx] = delta_formula_units[:, idx] * moles_normalization + phase_amt[idx] * (delta_y @ dM_dy)
-    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars[k], delta_parameters=None,
-                                   delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
-            for k in range(num_inputs)]
+    position = np.full(len(inputs), num_inputs)
+    position[moving] = np.arange(num_inputs)
+    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=np.zeros(num_statevars), delta_parameters=None,
+                                    delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
+            for k in range(num_inputs + 1)], position
 
 
 # Properties that depend on the parameters only through the equilibrium they are computed at
@@ -183,33 +195,32 @@ _STATE_PROPERTIES = (v.ChemicalPotential,)
 
 class ParameterGradient:
     """
-    Derivatives of a property with respect to the named parameters, at fixed conditions, shape (parameters,).
+    Derivatives of properties with respect to the named parameters, at fixed conditions, shape (properties, parameters).
 
-    The property responds to the parameters through the equilibrium, as given by its pycalphad
-    ``jansson_derivative``, and, for model properties, directly.
+    The properties respond to the parameters through the equilibrium, solved once per point and contracted by
+    their pycalphad ``jansson_derivative``, and, for model properties, directly.
     """
     implementation_units = ''
     display_units = ''
 
-    def __init__(self, prop, inputs: Sequence[str]):
-        self.prop = as_property(prop)
-        if not isinstance(self.prop, (ModelComputedProperty,) + _STATE_PROPERTIES):
-            raise NotImplementedError(f'Gradients of {self.prop} with respect to parameters are not implemented')
+    def __init__(self, props: Sequence, inputs: Sequence[str]):
+        self.props = tuple(map(as_property, props))
+        if not all(isinstance(prop, (ModelComputedProperty,) + _STATE_PROPERTIES) for prop in self.props):
+            raise NotImplementedError(f'Gradients of {list(map(str, self.props))} with respect to parameters are not implemented')
         self.inputs = tuple(str(name) for name in inputs)
-        self.shape = (len(self.inputs),)
+        self.shape = (len(self.props), len(self.inputs))
         self.display_name = str(self)
 
     def __str__(self):
-        return f'{self.prop}.[{",".join(self.inputs)}]'
+        return f'[{",".join(map(str, self.props))}].[{",".join(self.inputs)}]'
 
     def compute_property(self, compsets, cur_conds, chemical_potentials) -> np.ndarray:
         if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
             return np.full(self.shape, np.nan)
-        if len(self.inputs) == 0:
-            return np.zeros(0)
-        deltas = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
-        response = np.reshape([self.prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas], self.shape)
-        return response + _explicit_derivatives(self.prop, compsets, self.inputs)
+        deltas, position = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
+        response = np.array([np.ravel([prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas])
+                             for prop in self.props])
+        return response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
 
 
 def _explicit_derivatives(prop, compsets, inputs: Sequence[str]) -> np.ndarray:
@@ -227,17 +238,7 @@ def _explicit_derivatives(prop, compsets, inputs: Sequence[str]) -> np.ndarray:
                 continue
         if compset.NP == 0 and not compset.fixed:
             continue
-        partials = property_partials(compset, prop.model_attr_name, inputs)
+        partials = property_partials(compset.phase_record, compset.dof, prop.model_attr_name, inputs)
         total += partials if prop.phase_name is not None else compset.NP * partials
     return total
 
-
-def property_partials(compset, prop: str, inputs: Sequence[str]) -> np.ndarray:
-    """
-    Partial derivatives of a model property with respect to the named parameters, at the CompositionSet's state variables and site fractions.
-
-    These are the derivatives of properties at a fixed configuration. Properties of a phase that
-    relaxes in response to the parameters need ``ParameterGradient``.
-    """
-    indices = _parameter_indices(compset.phase_record, inputs)
-    return _parameter_partials(compset, prop)[indices]

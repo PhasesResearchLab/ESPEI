@@ -416,7 +416,7 @@ def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfig
         sample_differences = results - sample_values[index]
         differences.append(sample_differences)
         if jacobian:
-            gradients.append(sensitivities.property_partials(compset, output, names))
+            gradients.append(sensitivities.property_partials(compset.phase_record, compset.dof, output, names))
     differences = np.asarray(differences, dtype=np.float64).ravel()
     _log.debug("%s(%s) - data: %s, differences: %s, references: %s", calc_data['prop'], phase_name, sample_values, differences, calc_data['calculate_dict']['references'])
     scales = np.broadcast_to(np.asarray(calc_data['weights'], dtype=np.float64), differences.shape)

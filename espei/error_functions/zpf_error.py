@@ -23,7 +23,6 @@ import numpy as np
 from numpy.typing import ArrayLike
 from pycalphad import Database, Model, Workspace, variables as v
 from pycalphad.property_framework import IsolatedPhase
-from pycalphad.core.composition_set import CompositionSet
 from pycalphad.core.utils import filter_phases, unpack_species
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
 import tinydb
@@ -206,15 +205,6 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
     return zpf_data
 
 
-def _fixed_compset(phase_record, str_statevar_dict: Dict[str, float], site_fractions: ArrayLike) -> CompositionSet:
-    """CompositionSet at the given state variables and site fractions."""
-    compset = CompositionSet(phase_record)
-    statevars = np.array([float(np.squeeze(str_statevar_dict[str(sv)])) for sv in phase_record.state_variables])
-    site_fractions = np.array(site_fractions[:phase_record.phase_dof], dtype=np.float64)
-    compset.update(site_fractions, 1.0, statevars)
-    return compset
-
-
 def _nanmean_gradient(chempots: Sequence, chempot_gradients: Sequence, num_params: int) -> np.ndarray:
     """Gradient of the nanmean of the vertices' chemical potentials, shape (elements, parameters)."""
     if len(chempot_gradients) == 0:
@@ -263,12 +253,11 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             # TODO: active_pure_elements should be replaced with wks.components when wks.components no longer includes phase constituent Species
             active_pure_elements = [list(x.constituents.keys()) for x in species]
             active_pure_elements = sorted(set(el.upper() for constituents in active_pure_elements for el in constituents) - {"VA"})
-            properties = [v.MU(comp) for comp in active_pure_elements]
-            if jacobian:
-                properties += [sensitivities.ParameterGradient(v.MU(comp), names) for comp in active_pure_elements]
+            chempots = [v.MU(comp) for comp in active_pure_elements]
+            gradient = [sensitivities.ParameterGradient(chempots, names)] if jacobian else []
             # one get computes the equilibrium's composition sets once for every property
-            values = list(wks.get_dict(*properties).values())
-            MU_values, MU_gradients = values[:len(active_pure_elements)], values[len(active_pure_elements):]
+            values = list(wks.get_dict(*chempots, *gradient).values())
+            MU_values = values[:len(chempots)]
             num_phases = np.sum(wks.eq.Phase.squeeze() != '')
             Y_values = wks.eq.Y.squeeze()
             # TODO: we need better detection for equilibria low-rank composition
@@ -286,7 +275,7 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
                     _log.info("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has NaN chemical potentials %s", vertex.phase_name, vertex.comp_conds, phase_region.eq_str(), np.asarray(MU_values))
                 target_hyperplane_chempots.append(MU_values)
                 if jacobian:
-                    target_hyperplane_gradients.append([np.ravel(gradient) for gradient in MU_gradients])
+                    target_hyperplane_gradients.append(values[-1])
     target_hyperplane_mean_chempots = np.nanmean(target_hyperplane_chempots, axis=0, dtype=np.float64)
     if jacobian:
         return target_hyperplane_mean_chempots, _nanmean_gradient(target_hyperplane_chempots, target_hyperplane_gradients, len(names))
@@ -326,7 +315,7 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
         driving_force = float(df.max())
         # Danskin's theorem: the maximum moves with the sampled point it is at
         idx = np.unravel_index(np.argmax(df), df.shape)
-        composition, site_fractions, compset = single_eqdata.X[idx], single_eqdata.Y[idx], None
+        composition, site_fractions = single_eqdata.X[idx], single_eqdata.Y[idx]
     elif vertex.is_disordered:
         # Construct disordered sublattice configuration from composition dict
         # Compute energy
@@ -353,21 +342,22 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
         single_eqdata = calculate_(species, [current_phase], str_statevar_dict, models, phase_record_factory, points=np.asarray([desired_sitefracs]))
         driving_force = np.multiply(target_hyperplane_chempots, single_eqdata.X).sum(axis=-1) - single_eqdata.GM
         driving_force = float(np.squeeze(driving_force))
-        composition, site_fractions, compset = np.reshape(single_eqdata.X, (-1, np.shape(single_eqdata.X)[-1]))[0], desired_sitefracs, None
+        composition, site_fractions = np.reshape(single_eqdata.X, (-1, np.shape(single_eqdata.X)[-1]))[0], desired_sitefracs
     else:
         wks = Workspace(database=dbf, components=species, phases=current_phase, models=models, phase_record_factory=phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
         isolated_phase = IsolatedPhase(current_phase, wks=wks)
         constrained_energy = wks.get(isolated_phase('GM'))
         driving_force = float(np.squeeze(np.dot(np.squeeze(target_hyperplane_chempots), vertex.composition) - constrained_energy))
         # IsolatedPhase minimizes its CompositionSet in place
-        composition, compset = vertex.composition, isolated_phase._compset
+        compset = isolated_phase._compset
+        composition, site_fractions = vertex.composition, compset.dof[len(compset.phase_record.state_variables):]
     if target_hyperplane_jacobian is None:
         return driving_force, None
     if not np.isfinite(driving_force):
         return driving_force, np.full(len(names), np.nan)
-    if compset is None:
-        compset = _fixed_compset(phase_record_factory[current_phase], str_statevar_dict, site_fractions)
-    return driving_force, np.asarray(composition) @ target_hyperplane_jacobian - sensitivities.property_partials(compset, 'GM', names)
+    phase_record = phase_record_factory[current_phase]
+    dof = np.concatenate([[float(np.squeeze(str_statevar_dict[str(sv)])) for sv in phase_record.state_variables], site_fractions[:phase_record.phase_dof]])
+    return driving_force, np.asarray(composition) @ target_hyperplane_jacobian - sensitivities.property_partials(phase_record, dof, 'GM', names)
 
 
 def _driving_forces_by_dataset(zpf_data: Sequence[Dict[str, Any]], parameters: np.ndarray, short_circuit: bool, jacobian: bool

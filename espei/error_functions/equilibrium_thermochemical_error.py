@@ -221,7 +221,7 @@ def calc_prop_differences(eqpropdata: EqPropData,
         vals = wks.get(output)
         calculated_data.extend(np.atleast_1d(vals).tolist())
         if jacobian:
-            gradients.extend(np.reshape(wks.get(sensitivities.ParameterGradient(output, names)), (-1, len(names))))
+            gradients.extend(np.reshape(wks.get(sensitivities.ParameterGradient([output], names)), (-1, len(names))))
 
     calculated_data = np.array(calculated_data, dtype=np.float64)
 
