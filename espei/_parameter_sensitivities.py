@@ -37,15 +37,11 @@ _MOLE_FRACTION_COEFFICIENTS, _FREE_CHEMICAL_POTENTIALS, _FREE_STATEVARS, _FIXED_
 
 @cacheit
 def _parameter_kernels(expr, variables, parameters, include_mixed):
-    """Compiled dZ/dtheta and, with include_mixed, d2Z/dy dtheta (site fractions only) for every parameter."""
-    opts = _get_lambidfy_options(None)
-    inp = tuple(variables) + tuple(parameters)
+    """Compiled dZ/dtheta for every parameter, then, with include_mixed, their derivatives by each site fraction."""
     grad = [expr.diff(p).xreplace({zoo: oo}) for p in parameters]
-    mixed = None
-    if include_mixed:
-        site_fractions = [x for x in variables if isinstance(x, v.SiteFraction)]
-        mixed = lambdify(inp, [[g.diff(y).xreplace({zoo: oo}) for y in site_fractions] for g in grad], **opts)
-    return lambdify(inp, grad, **opts), mixed
+    site_fractions = [x for x in variables if isinstance(x, v.SiteFraction)] if include_mixed else []
+    return lambdify(tuple(variables) + tuple(parameters), grad + [g.diff(y).xreplace({zoo: oo}) for g in grad for y in site_fractions],
+                    **_get_lambidfy_options(None))
 
 
 _FACTORY_KERNELS = weakref.WeakKeyDictionary()
@@ -65,18 +61,19 @@ def _phase_kernels(phase_record_factory, phase_name, property_name, include_mixe
     return kernels[key]
 
 
-_PARAMETER_POSITIONS = weakref.WeakKeyDictionary()
+_PARAMETER_INDICES = weakref.WeakKeyDictionary()
 
 
 def _parameter_indices(phase_record, inputs: Sequence[str]) -> np.ndarray:
-    factory = phase_record.phase_record_factory
-    positions = _PARAMETER_POSITIONS.get(factory)
-    if positions is None:
-        positions = _PARAMETER_POSITIONS[factory] = {str(s): i for i, s in enumerate(factory.param_symbols)}
-    missing = [str(name) for name in inputs if str(name) not in positions]
-    if missing:
-        raise ValueError(f"{missing} are not parameters of the phase records ({list(positions)})")
-    return np.array([positions[str(name)] for name in inputs], dtype=int)
+    indices = _PARAMETER_INDICES.setdefault(phase_record.phase_record_factory, {})
+    key = tuple(inputs)
+    if key not in indices:
+        names = [str(s) for s in phase_record.phase_record_factory.param_symbols]
+        missing = [str(name) for name in key if str(name) not in names]
+        if missing:
+            raise ValueError(f"{missing} are not parameters of the phase records ({names})")
+        indices[key] = np.array([names.index(str(name)) for name in key], dtype=int)
+    return indices[key]
 
 
 def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Sequence[str], mixed=False):
@@ -91,12 +88,15 @@ def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Seq
     num_params = len(phase_record.phase_record_factory.param_symbols)
     if num_params == 0:
         return (np.zeros(0), np.zeros((0, phase_record.phase_dof))) if mixed else np.zeros(0)
-    grad, grad_mixed = _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, prop, mixed)
-    inp = np.concatenate([np.asarray(dof, dtype=np.float64), np.asarray(phase_record.parameters, dtype=np.float64)])
-    partials = np.reshape(grad(inp), (num_params,))[indices]
+    if len(dof) != len(phase_record.state_variables) + phase_record.phase_dof:
+        raise ValueError(f'{phase_record.phase_name} has {len(phase_record.state_variables) + phase_record.phase_dof} degrees of freedom, not {len(dof)}')
+    out = np.empty(num_params * (1 + phase_record.phase_dof if mixed else 1))
+    # without the argument handling of the kernel's __call__, which costs more than evaluating it
+    _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, prop, mixed).unsafe_real(
+        np.concatenate([np.asarray(dof, dtype=np.float64), np.asarray(phase_record.parameters, dtype=np.float64)]), out)
     if mixed:
-        return partials, np.reshape(grad_mixed(inp), (num_params, phase_record.phase_dof))[indices]
-    return partials
+        return out[:num_params][indices], out[num_params:].reshape(num_params, phase_record.phase_dof)[indices]
+    return out[indices]
 
 
 def _solver_state(compsets, cur_conds, chemical_potentials):
@@ -184,7 +184,8 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
         delta_phase_amounts[:, idx] = delta_formula_units[:, idx] * moles_normalization + phase_amt[idx] * (delta_y @ dM_dy)
     position = np.full(len(inputs), num_inputs)
     position[moving] = np.arange(num_inputs)
-    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=np.zeros(num_statevars), delta_parameters=None,
+    delta_statevars = np.zeros(num_statevars)
+    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars, delta_parameters=None,
                                     delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
             for k in range(num_inputs + 1)], position
 
