@@ -190,7 +190,7 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
 
 
 # Properties that depend on the parameters only through the equilibrium they are computed at
-_STATE_PROPERTIES = (v.ChemicalPotential,)
+_STATE_PROPERTIES = (v.ChemicalPotential, v.MoleFraction, v.PhaseFraction, v.IndependentPotential)
 
 
 class ParameterGradient:

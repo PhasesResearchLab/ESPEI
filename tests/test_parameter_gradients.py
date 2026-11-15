@@ -45,7 +45,7 @@ def test_likelihood_gradient_from_residuals():
 
 
 def test_gradients_match_the_analytic_binary():
-    """Chemical potential and HM gradients at a two-phase equilibrium match the exact derivatives"""
+    """Gradients at a two-phase equilibrium match the exact derivatives of MU and HM and central differences of X and NP, and fixed T and P do not move"""
     dbf = Database(A_B_ANALYTIC_TDB)
     symbols = ['VV0000', 'VV0001', 'VV0002', 'VV0003', 'VV0004']
     wks = Workspace(dbf, ['A', 'B', 'VA'], ['ALPHA', 'BETA'], {v.N: 1, v.P: 101325, v.T: 900, v.X('B'): 0.3},
@@ -55,9 +55,13 @@ def test_gradients_match_the_analytic_binary():
            [0.18877352812872164, -0.34922792576958506], [-0.0026294876738948226, 0.012296843572457023],
            [-0.3401063929145322, 1.5905132977740268]]
     dhm = [0.16344869864498984, 109.06634905007459, 0.11029376378672937, -0.011806413300450692, 0.15365484369263027]
-    dmu_a, dmu_b, dhm_ = wks.get(sensitivities.ParameterGradient([v.MU('A'), v.MU('B'), 'HM'], symbols))
+    dmu_a, dmu_b, dhm_, dx, dnp, dt, dp = wks.get(sensitivities.ParameterGradient([v.MU('A'), v.MU('B'), 'HM', 'X(ALPHA,B)', 'NP(ALPHA)', 'T', 'P'], symbols))
     np.testing.assert_allclose(np.stack([dmu_a, dmu_b], axis=1), dmu, rtol=1e-9)
     np.testing.assert_allclose(dhm_, dhm, rtol=1e-9)
+    # central differences
+    np.testing.assert_allclose(dx, [-2.120039625e-05, -1.908035662e-02, -9.568353993e-06, 2.140534287e-07, 2.768635895e-05], rtol=1e-7, atol=1e-10)
+    np.testing.assert_allclose(dnp, [-8.477191409e-05, -7.629472227e-02, -4.796626632e-05, 1.476664830e-06, 1.040866930e-04], rtol=1e-7, atol=1e-10)
+    np.testing.assert_array_equal([dt, dp], 0)
 
 
 def test_gradients_at_a_pure_element():
