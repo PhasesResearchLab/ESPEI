@@ -125,7 +125,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         dataset_activities = np.array(ds['values']).flatten()
         dataset_target_chempots = target_chempots_from_activity(acr_component, dataset_activities, conditions[v.T], wks_ref)
         residuals = np.asarray(dataset_computed_chempots, dtype=float) - np.asarray(dataset_target_chempots, dtype=float)
-        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, residuals, ds["reference"])
+        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, residuals, ds.get("reference", ""))
         scales = np.full(residuals.shape, std_dev / data_weight / ds.get("weight", 1.0))
         if jacobian:
             # the target chemical potentials move with the reference state's
