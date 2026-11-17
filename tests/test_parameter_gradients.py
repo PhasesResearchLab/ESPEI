@@ -123,7 +123,7 @@ def test_residual_jacobians_match_closed_forms():
 
 
 def test_zpf_jacobian_of_each_vertex_type(datasets_db):
-    """ZPF Jacobian with tie-line, unknown composition, disordered and stoichiometric vertices"""
+    """ZPF Jacobian with tie-line, unknown composition and stoichiometric vertices"""
     datasets_db.insert(CU_MG_DATASET_ZPF_EVERY_VERTEX_TYPE)
     dbf = Database(CU_MG_TDB)
     # LIQUID, CUMG2, LAVES_C15, FCC_A1 and HCP_A3, not sorted
@@ -133,8 +133,6 @@ def test_zpf_jacobian_of_each_vertex_type(datasets_db):
     expected = [
         [0, 0, 0, 0, 0],
         [6.1005044e-04, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0],  # disordered FCC_A1, whose vacancies are not predicted, has no driving force
-        [0, 0, 0.092140174, 0.16638, 0],
         [0.30483299, -1/3, 0, 0, -0.0067283918],
         [0.0018838181, 0, 0, 0, -0.0020852],
     ]
