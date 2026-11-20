@@ -139,6 +139,17 @@ def test_zpf_jacobian_of_each_vertex_type(datasets_db):
     np.testing.assert_allclose(jacobian, expected, rtol=1e-4, atol=1e-9)
 
 
+def test_zpf_vertex_of_a_phase_without_an_equilibrium(datasets_db):
+    """CUMG2 has no equilibrium off its stoichiometry, so its vertex has a NaN driving force and gradient and the likelihood is -inf"""
+    datasets_db.insert({**CU_MG_DATASET_ZPF_STOICH_COMPOUND, "values": [[["CUMG2", ["CU"], [0.3]], ["LIQUID", ["CU"], [None]]]]})
+    dbf = Database(CU_MG_TDB)
+    residual_func = ZPFResidual(dbf, datasets_db, None, ['VV0000'])
+    params = _parameters(dbf, ['VV0000'])
+    assert residual_func.get_likelihood(params) == -np.inf
+    likelihood, gradient = residual_func.get_likelihood_and_gradient(params)
+    assert likelihood == -np.inf and np.all(np.isnan(gradient))
+
+
 def test_magnetic_parameter_jacobian(datasets_db):
     """The Jacobian is evaluated at the parameters' values where the derivatives depend on them, here a magnetic BMAGN"""
     datasets_db.insert(CR_NI_DATASET_HM_TWO_PHASE)

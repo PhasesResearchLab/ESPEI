@@ -272,9 +272,9 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
         isolated_phase = IsolatedPhase(current_phase, wks=wks)
         constrained_energy = wks.get(isolated_phase('GM'))
         driving_force = float(np.squeeze(np.dot(np.squeeze(target_hyperplane_chempots), vertex.composition) - constrained_energy))
-        # IsolatedPhase minimizes its CompositionSet in place
+        # IsolatedPhase minimizes its CompositionSet in place. It has none, and the driving force is NaN, if the phase has no equilibrium.
         compset = isolated_phase._compset
-        composition, site_fractions = vertex.composition, compset.dof[len(compset.phase_record.state_variables):]
+        composition, site_fractions = vertex.composition, None if compset is None else compset.dof[len(compset.phase_record.state_variables):]
     if target_hyperplane_jacobian is None:
         return driving_force, None
     if not np.isfinite(driving_force):
