@@ -111,6 +111,23 @@ def test_gradients_with_a_phase_fixed_at_zero_amount():
     np.testing.assert_allclose(dNP, [1.292281974e-07, 1.530682933e-06, -1.758148194e-06, 0], rtol=1e-4)
 
 
+def test_gradients_of_outputs_the_equilibrium_does_not_determine_are_nan():
+    """On the vertical boundary of the line compound CUMG2, T at fixed X(MG) is not determined and its gradient is NaN, but X(CUMG2,MG)'s is zero"""
+    dbf = Database(CU_MG_TDB)
+    symbols = ['VV0000', 'VV0007']  # CUMG2 and HCP_A3
+    wks = Workspace(dbf, ['CU', 'MG', 'VA'], ['CUMG2', 'HCP_A3'], {v.N: 1, v.P: 101325, v.T: 600, v.X('MG'): 0.8},
+                    parameters=dict(zip(symbols, _parameters(dbf, symbols))))
+    compsets = wks.get_composition_sets()
+    for compset in compsets:
+        compset.fixed = compset.phase_record.phase_name == 'HCP_A3'
+        compset.NP = 0.0 if compset.fixed else 1.0
+    chemical_potentials = np.squeeze(wks.get('MU(CU)', 'MU(MG)'))
+    gradients = sensitivities.ParameterGradient(['T', 'X(CUMG2,MG)'], symbols).compute_property(
+        compsets, {v.N: 1, v.P: 101325, v.X('MG'): 2/3}, chemical_potentials)
+    assert np.all(np.isnan(gradients[0]))
+    np.testing.assert_array_equal(gradients[1], 0)
+
+
 def test_isolated_phase_gradients_follow_the_relaxing_phase():
     """Gradients of an isolated phase include the response of its ordering, which GM's partial derivatives already account for but HM's do not"""
     dbf = Database(AL_FE_B2_TDB)

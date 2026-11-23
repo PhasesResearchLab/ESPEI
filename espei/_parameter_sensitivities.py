@@ -158,12 +158,16 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
             (coefficients @ (dM - np.outer(mole_fractions, moles_normalization_grad[num_statevars:]))) @ c_theta
         columns[num_phases + num_molefracs] += phase_amt[idx] * (moles_normalization_grad[num_statevars:] @ c_theta)
     rhs = -columns
+    null_space = np.zeros((0, J.shape[1]))
     if not (np.all(np.isfinite(J)) and np.all(np.isfinite(rhs))):
         solution = np.full((J.shape[1], num_inputs), np.nan)
         _log.warning('The equilibrium system at %s with phases %s is not finite. Gradients with respect to %s are NaN.',
                      dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], list(inputs))
     else:
-        solution = np.linalg.lstsq(J, rhs, rcond=1e-16)[0]
+        solution, _, rank, _ = np.linalg.lstsq(J, rhs, rcond=1e-16)
+        if rank < J.shape[1]:
+            # directions in which the equations leave the state free, e.g. T on the vertical boundary of a line compound
+            null_space = np.linalg.svd(J)[2][rank:]
         residuals = np.linalg.norm(J @ solution - rhs, axis=0)
         # infeasible unless the residual is small relative to the right-hand side or at rounding level
         rounding = 1e3 * np.finfo(np.float64).eps * np.linalg.norm(J) * np.linalg.norm(solution, axis=0)
@@ -173,14 +177,17 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
                          dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], [str(inputs[moving[i]]) for i in np.flatnonzero(infeasible)],
                          residuals[infeasible] / np.linalg.norm(rhs, axis=0)[infeasible])
         solution[:, infeasible] = np.nan
-    # the last row is the zero response
-    delta_mu = np.zeros((num_inputs + 1, num_components))
-    delta_mu[:num_inputs, free_mu] = solution[:len(free_mu)].T
-    delta_formula_units = np.zeros((num_inputs + 1, len(compsets)))
-    delta_formula_units[:num_inputs, free_stable] = solution[len(free_mu):len(free_mu) + len(free_stable)].T
-    delta_statevars = np.zeros((num_inputs + 1, num_statevars))
-    delta_statevars[:num_inputs, free_statevars] = solution[len(free_mu) + len(free_stable):].T
-    delta_phase_amounts = np.zeros((num_inputs + 1, len(compsets)))
+    # Responses to each moving parameter, the zero response, then, if J is singular, to a unit change of each of J's
+    # unknowns, from which ParameterGradient finds the properties that move along its null space
+    unit_changes = np.eye(J.shape[1]) if len(null_space) > 0 else np.zeros((J.shape[1], 0))
+    W = np.hstack([solution, np.zeros((J.shape[1], 1)), unit_changes])
+    delta_mu = np.zeros((W.shape[1], num_components))
+    delta_mu[:, free_mu] = W[:len(free_mu)].T
+    delta_formula_units = np.zeros((W.shape[1], len(compsets)))
+    delta_formula_units[:, free_stable] = W[len(free_mu):len(free_mu) + len(free_stable)].T
+    delta_statevars = np.zeros((W.shape[1], num_statevars))
+    delta_statevars[:, free_statevars] = W[len(free_mu) + len(free_stable):].T
+    delta_phase_amounts = np.zeros((W.shape[1], len(compsets)))
     delta_sitefracs = []
     for idx, (c_component, c_statevars, c_theta, moles_normalization, dM_dy) in enumerate(compset_arrays):
         delta_y = delta_mu @ c_component + delta_statevars @ c_statevars.T
@@ -192,7 +199,7 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
     position[moving] = np.arange(num_inputs)
     return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars[k], delta_parameters=None,
                                     delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
-            for k in range(num_inputs + 1)], position
+            for k in range(W.shape[1])], position, null_space
 
 
 # Properties that depend on the parameters only through the equilibrium they are computed at
@@ -223,10 +230,15 @@ class ParameterGradient:
     def compute_property(self, compsets, cur_conds, chemical_potentials) -> np.ndarray:
         if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
             return np.full(self.shape, np.nan)
-        deltas, position = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
+        deltas, position, null_space = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
         response = np.array([np.ravel([prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas])
                              for prop in self.props])
-        return response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
+        gradients = response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
+        if len(null_space) > 0:
+            # a property that moves where the equations leave the state free has no derivative
+            g = response[:, -null_space.shape[1]:]
+            gradients[np.any(np.abs(g @ null_space.T) > 1e-8 * np.linalg.norm(g, axis=1, keepdims=True), axis=1)] = np.nan
+        return gradients
 
 
 def _explicit_derivatives(prop, compsets, inputs: Sequence[str]) -> np.ndarray:
