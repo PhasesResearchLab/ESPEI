@@ -113,6 +113,45 @@ def _solver_state(compsets, cur_conds, chemical_potentials):
     return spec, state, spec_tuple, state_tuple
 
 
+# Singular values of the equilibrium matrix below this, relative to the largest, are zero, as in its least-squares solves
+_RCOND = 1e-16
+
+
+def _null_space(J):
+    """Directions in which the equations leave the state free, e.g. T on the vertical boundary of a line compound."""
+    _, s, vt = np.linalg.svd(J)
+    return vt[np.sum(s > _RCOND * s[0]):]
+
+
+def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials) -> bool:
+    """
+    Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
+    content in a ternary, or a single compound.
+    """
+    # as many phases as components at independent compositions determine them through the phases' hyperplane rows alone
+    compositions = np.array([cs.X for cs in compsets])
+    if compositions.shape[0] == compositions.shape[1] and abs(np.linalg.det(compositions)) > 1e-10:
+        return True
+    spec, state, spec_tuple, _ = _solver_state(compsets, cur_conds, chemical_potentials)
+    J, _ = construct_equilibrium_system(spec, state, 0)
+    if not np.all(np.isfinite(J)):
+        return False
+    return not np.any(np.abs(_null_space(J)[:, :len(spec_tuple[_FREE_CHEMICAL_POTENTIALS])]) > 1e-8)
+
+
+class DeterminedChemicalPotentials:
+    """Whether an equilibrium determines its chemical potentials (1) or not (0), as a computable property."""
+    implementation_units = ''
+    display_units = ''
+    shape = ()
+    display_name = 'DeterminedChemicalPotentials'
+
+    def compute_property(self, compsets, cur_conds, chemical_potentials):
+        if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
+            return np.nan
+        return float(chemical_potentials_are_determined(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64)))
+
+
 def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[JanssonDerivativeDeltas], np.ndarray]:
     """
     Response of an equilibrium to the named parameters at fixed conditions, including fixed phase amounts, so that free
@@ -164,10 +203,9 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
         _log.warning('The equilibrium system at %s with phases %s is not finite. Gradients with respect to %s are NaN.',
                      dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], list(inputs))
     else:
-        solution, _, rank, _ = np.linalg.lstsq(J, rhs, rcond=1e-16)
+        solution, _, rank, _ = np.linalg.lstsq(J, rhs, rcond=_RCOND)
         if rank < J.shape[1]:
-            # directions in which the equations leave the state free, e.g. T on the vertical boundary of a line compound
-            null_space = np.linalg.svd(J)[2][rank:]
+            null_space = _null_space(J)
         residuals = np.linalg.norm(J @ solution - rhs, axis=0)
         # infeasible unless the residual is small relative to the right-hand side or at rounding level
         rounding = 1e3 * np.finfo(np.float64).eps * np.linalg.norm(J) * np.linalg.norm(solution, axis=0)

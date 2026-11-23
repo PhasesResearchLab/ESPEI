@@ -203,6 +203,21 @@ def test_zpf_vertex_of_a_phase_without_an_equilibrium(datasets_db):
     assert likelihood == -np.inf and np.all(np.isnan(gradient))
 
 
+def test_zpf_vertex_with_undetermined_chemical_potentials(datasets_db):
+    """At the MG2NI vertex, CUMG2 and MG2NI both have two thirds Mg, so the equilibrium leaves the chemical potentials free and the vertex is not in the target hyperplane"""
+    datasets_db.insert({
+        "components": ["CU", "MG", "NI"], "phases": ["CUMG2", "MG2NI"], "output": "ZPF", "reference": "Gorsse2002",
+        "conditions": {"P": 101325, "T": 813},
+        "values": [[["MG2NI", ["MG", "NI"], [0.6666666667, 0.08081]], ["CUMG2", ["MG", "NI"], [None, None]]]],
+    })
+    residual_func = ZPFResidual(Database(CU_MG_NI_MG2_COMPOUNDS_TDB), datasets_db, None, ['VV0000'])
+    residuals = residual_func.get_residuals(np.array([15000.0]), jacobian=True)
+    # a target hyperplane without vertices gives zero driving forces
+    np.testing.assert_array_equal(residuals.residuals, 0)
+    np.testing.assert_array_equal(residuals.jacobian, 0)
+    np.testing.assert_array_equal(residual_func.get_residuals(np.array([15000.0])).residuals, 0)
+
+
 def test_magnetic_parameter_jacobian(datasets_db):
     """The Jacobian is evaluated at the parameters' values where the derivatives depend on them, here a magnetic BMAGN"""
     datasets_db.insert(CR_NI_DATASET_HM_TWO_PHASE)

@@ -207,17 +207,9 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             chempots = [v.MU(comp) for comp in active_pure_elements]
             gradient = [sensitivities.ParameterGradient(chempots, names)] if jacobian else []
             # one get computes the equilibrium's composition sets once for every property
-            values = list(wks.get_dict(*chempots, *gradient).values())
+            values = list(wks.get_dict(*chempots, sensitivities.DeterminedChemicalPotentials(), *gradient).values())
             MU_values = values[:len(chempots)]
-            num_phases = np.sum(wks.eq.Phase.squeeze() != '')
-            Y_values = wks.eq.Y.squeeze()
-            # TODO: we need better detection for equilibria low-rank composition
-            # subspaces of the composition space of interest.
-            # This one covers stoichiometric phases, but would fail to capture
-            # two stoichiometric phases in a ternary or a single phase
-            # pseudo-binary in a ternary (and higher order generalizations).
-            no_internal_dof = np.all((np.isclose(Y_values, 1.)) | np.isnan(Y_values))
-            if (num_phases == 1) and no_internal_dof and len(active_pure_elements) > 1:
+            if values[len(chempots)] == 0:
                 _log.trace("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has underdetermined chemical potentials and will not be considered in the target hyperplane", vertex.phase_name, vertex.comp_conds, phase_region.eq_str())
                 target_hyperplane_chempots.append(np.full_like(MU_values, np.nan))
                 target_hyperplane_gradients.append(np.full((len(active_pure_elements), len(names)), np.nan))
