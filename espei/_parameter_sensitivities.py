@@ -28,7 +28,7 @@ _log = logging.getLogger(__name__)
 
 # Positions in the __getstate__ tuples of pycalphad/core/minimizer.pyx
 _COMPSET_STATE_LENGTH = 15
-_E_MATRIX, _MASS_JAC, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 5, 7, 10, 11, 13
+_E_MATRIX, _MASS_JAC, _C_STATEVARS, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 5, 7, 9, 10, 11, 13
 _SYSTEM_STATE_LENGTH = 18
 _PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 7, 15, 16, 17
 _SYSTEM_SPEC_LENGTH = 11
@@ -108,14 +108,15 @@ def _solver_state(compsets, cur_conds, chemical_potentials):
     spec_tuple, state_tuple = spec.__getstate__(), state.__getstate__()
     if len(spec_tuple) != _SYSTEM_SPEC_LENGTH or len(state_tuple) != _SYSTEM_STATE_LENGTH:
         raise RuntimeError('Unexpected SystemSpecification or SystemState layout')
-    if len(spec_tuple[_FREE_STATEVARS]) > 0 or len(spec_tuple[_FIXED_CHEMICAL_POTENTIALS]) > 0 or len(spec_tuple[_FIXED_COMPSETS]) > 0:
-        raise NotImplementedError('Parameter sensitivities need fixed state variables and no chemical potential or fixed phase conditions')
+    if len(spec_tuple[_FIXED_CHEMICAL_POTENTIALS]) > 0:
+        raise NotImplementedError('Parameter sensitivities need no chemical potential conditions')
     return spec, state, spec_tuple, state_tuple
 
 
 def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[JanssonDerivativeDeltas], np.ndarray]:
     """
-    Response of an equilibrium to the named parameters at fixed conditions.
+    Response of an equilibrium to the named parameters at fixed conditions, including fixed phase amounts, so that free
+    state variables move (e.g. the temperature of a phase boundary or an invariant).
 
     Only the parameters of the phases' energies at this point move it. Returns their JanssonDerivativeDeltas,
     then the zero response of the others, and the position of each parameter's response in that list.
@@ -128,10 +129,13 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
     spec, state, spec_tuple, state_tuple = _solver_state(compsets, cur_conds, chemical_potentials)
     coefficients = np.asarray(spec_tuple[_MOLE_FRACTION_COEFFICIENTS]).reshape(-1, num_components)
     free_mu = np.asarray(spec_tuple[_FREE_CHEMICAL_POTENTIALS], dtype=int)
+    free_statevars = np.asarray(spec_tuple[_FREE_STATEVARS], dtype=int)
     phase_amt = np.asarray(state_tuple[_PHASE_AMT])
     free_stable = [int(i) for i in state_tuple[_FREE_STABLE_COMPSETS]]
+    # J has a hyperplane row for each free, then each fixed, stable phase, then the mole fraction and N rows
+    stable = free_stable + [int(i) for i in spec_tuple[_FIXED_COMPSETS]]
     system_amount, mole_fractions = state_tuple[_SYSTEM_AMOUNT], np.asarray(state_tuple[_MOLE_FRACTIONS])
-    num_phases, num_molefracs = len(free_stable), coefficients.shape[0]
+    num_phases, num_molefracs = len(stable), coefficients.shape[0]
     J, _ = construct_equilibrium_system(spec, state, 0)
     # The parameters' columns of the equilibrium matrix, as if they were free state variables
     columns = np.zeros((J.shape[0], num_inputs))
@@ -140,15 +144,15 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
         cs_tuple = state.cs_states[idx].__getstate__()
         num_dof = compset.phase_record.phase_dof
         E, mass_jac, c_component = np.asarray(cs_tuple[_E_MATRIX]), np.asarray(cs_tuple[_MASS_JAC]), np.asarray(cs_tuple[_C_COMPONENT])
-        moles_normalization_grad = np.asarray(cs_tuple[_MOLES_NORMALIZATION_GRAD])
+        c_statevars, moles_normalization_grad = np.asarray(cs_tuple[_C_STATEVARS]), np.asarray(cs_tuple[_MOLES_NORMALIZATION_GRAD])
         if (len(cs_tuple) != _COMPSET_STATE_LENGTH or E.shape[0] < num_dof or mass_jac.shape != (num_components, num_statevars + num_dof)
-                or c_component.shape != (num_components, num_dof)):
+                or c_component.shape != (num_components, num_dof) or c_statevars.shape != (num_dof, num_statevars)):
             raise RuntimeError('Unexpected CompsetState layout')
         c_theta = -E[:num_dof, :num_dof] @ d2G[moving].T
-        compset_arrays.append((c_component, c_theta, cs_tuple[_MOLES_NORMALIZATION], moles_normalization_grad[num_statevars:]))
-        if idx not in free_stable:
+        compset_arrays.append((c_component, c_statevars, c_theta, cs_tuple[_MOLES_NORMALIZATION], moles_normalization_grad[num_statevars:]))
+        if idx not in stable:
             continue
-        columns[free_stable.index(idx)] = -dG[moving]
+        columns[stable.index(idx)] = -dG[moving]
         dM = mass_jac[:, num_statevars:]
         columns[num_phases:num_phases + num_molefracs] += (phase_amt[idx] / system_amount) * \
             (coefficients @ (dM - np.outer(mole_fractions, moles_normalization_grad[num_statevars:]))) @ c_theta
@@ -173,19 +177,20 @@ def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[Jan
     delta_mu = np.zeros((num_inputs + 1, num_components))
     delta_mu[:num_inputs, free_mu] = solution[:len(free_mu)].T
     delta_formula_units = np.zeros((num_inputs + 1, len(compsets)))
-    delta_formula_units[:num_inputs, free_stable] = solution[len(free_mu):len(free_mu) + num_phases].T
+    delta_formula_units[:num_inputs, free_stable] = solution[len(free_mu):len(free_mu) + len(free_stable)].T
+    delta_statevars = np.zeros((num_inputs + 1, num_statevars))
+    delta_statevars[:num_inputs, free_statevars] = solution[len(free_mu) + len(free_stable):].T
     delta_phase_amounts = np.zeros((num_inputs + 1, len(compsets)))
     delta_sitefracs = []
-    for idx, (c_component, c_theta, moles_normalization, dM_dy) in enumerate(compset_arrays):
-        delta_y = delta_mu @ c_component
+    for idx, (c_component, c_statevars, c_theta, moles_normalization, dM_dy) in enumerate(compset_arrays):
+        delta_y = delta_mu @ c_component + delta_statevars @ c_statevars.T
         delta_y[:num_inputs] += c_theta.T
         delta_sitefracs.append(delta_y)
         # NP = phase_amt * M, in moles of atoms
         delta_phase_amounts[:, idx] = delta_formula_units[:, idx] * moles_normalization + phase_amt[idx] * (delta_y @ dM_dy)
     position = np.full(len(inputs), num_inputs)
     position[moving] = np.arange(num_inputs)
-    delta_statevars = np.zeros(num_statevars)
-    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars, delta_parameters=None,
+    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars[k], delta_parameters=None,
                                     delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
             for k in range(num_inputs + 1)], position
 

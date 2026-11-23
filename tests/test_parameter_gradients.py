@@ -5,6 +5,8 @@ Test the Jacobians of residuals with respect to the fitted parameters, and the l
 import numpy as np
 import pytest
 from pycalphad import Database, Workspace, variables as v
+from pycalphad.core.composition_set import CompositionSet
+from pycalphad.core.solver import Solver
 from pycalphad.property_framework import IsolatedPhase
 
 from espei import _parameter_sensitivities as sensitivities
@@ -73,6 +75,40 @@ def test_gradients_at_a_pure_element():
     dmu = wks.get(sensitivities.ParameterGradient([v.MU(el) for el in 'ABC'], symbols))
     # dMU_B/dL_AB = dMU_C/dL_AC = 1 at infinite dilution
     np.testing.assert_allclose(dmu, [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]] * 2, atol=1e-5)
+
+
+def _zero_phase_boundary(dbf, phases, conds, phase_name, site_fractions, parameters):
+    """Composition sets, conditions and chemical potentials with phase_name fixed at zero amount and T free, solved from the equilibrium at conds"""
+    wks = Workspace(dbf, ['CU', 'MG', 'VA'], phases, conds, parameters=parameters)
+    compsets = [cs for cs in wks.get_composition_sets() if cs.phase_record.phase_name != phase_name]
+    boundary_phase = CompositionSet(wks.phase_record_factory[phase_name])
+    boundary_phase.update(np.array(site_fractions), 0.0, compsets[0].dof[:3].copy())
+    boundary_phase.fixed = True
+    conds = {key: value for key, value in conds.items() if key != v.T}
+    result = Solver().solve(compsets + [boundary_phase], conds)
+    assert result.converged
+    return compsets + [boundary_phase], conds, result.chemical_potentials
+
+
+def test_gradients_with_a_phase_fixed_at_zero_amount():
+    """A liquidus temperature and a eutectic temperature, with a phase fixed at zero amount and T free, match central differences"""
+    dbf = Database(CU_MG_TDB)
+    # LIQUID, FCC_A1, LAVES_C15, and CUMG2, which is not in either equilibrium
+    symbols = ['VV0017', 'VV0003', 'VV0008', 'VV0000']
+    parameters = dict(zip(symbols, _parameters(dbf, symbols)))
+    # FCC_A1 liquidus at X(MG) = 0.05, 1308.4 K
+    liquidus = _zero_phase_boundary(dbf, ['LIQUID', 'FCC_A1'], {v.N: 1, v.P: 101325, v.X('MG'): 0.05, v.T: 1300},
+                                    'FCC_A1', [0.997, 0.003, 1.0], parameters)
+    gradients = sensitivities.ParameterGradient(['T', 'X(FCC_A1,MG)'], symbols).compute_property(*liquidus)
+    np.testing.assert_allclose(gradients, [[4.964618373e-04, -2.744572406e-04, 0, 0], [2.314276603e-07, -2.539330468e-07, 0, 0]], rtol=1e-6)
+    # LIQUID -> FCC_A1 + LAVES_C15 eutectic at X(MG) = 0.2, 1116.2 K
+    eutectic = _zero_phase_boundary(dbf, ['LIQUID', 'FCC_A1', 'LAVES_C15'], {v.N: 1, v.P: 101325, v.X('MG'): 0.2, v.T: 1000},
+                                    'LIQUID', [0.78, 0.22], parameters)
+    dT, dX, dNP = sensitivities.ParameterGradient(['T', 'X(LIQUID,MG)', 'NP(LAVES_C15)'], symbols).compute_property(*eutectic)
+    # central differences, with phase amounts only as accurate as the solver's tolerance
+    np.testing.assert_allclose([dT, dX], [[1.146098877e-02, -3.60587356e-04, -1.36658844e-02, 0],
+                                          [-3.819662945e-06, -2.988641091e-07, 6.729015536e-06, 0]], rtol=1e-6)
+    np.testing.assert_allclose(dNP, [1.292281974e-07, 1.530682933e-06, -1.758148194e-06, 0], rtol=1e-4)
 
 
 def test_isolated_phase_gradients_follow_the_relaxing_phase():
