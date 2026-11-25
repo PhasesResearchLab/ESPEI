@@ -5,9 +5,10 @@
 ### Improvements
 
 - Fit Gibbs energy parameters to Gibbs energy (`GM`) data and to the temperature dependence of `HM` and `SM` data with the new `simultaneous_gibbs_energy_fitting_description`, and to absolute data without a reference state ([\@bocklund](https://github.com/bocklund) - [issue 304](https://github.com/phasesresearchlab/espei/issues/304))
-- Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same `_FORM` and `_MIX` reference states, fixing bugs where excluded model contributions (e.g. magnetism) were handled differently between them. See the new [Reference States](https://espei.org/reference/reference_states.html) page ([\@bocklund](https://github.com/bocklund) - [issue 81](https://github.com/phasesresearchlab/espei/issues/81), [issue 305](https://github.com/phasesresearchlab/espei/issues/305))
+- Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same `_FORM` and `_MIX` reference states, fixing bugs where excluded model contributions (e.g. magnetism) were handled differently between them. See the new [Reference States](https://espei.org/dev/reference/reference_states.html) page ([\@bocklund](https://github.com/bocklund) - [issue 81](https://github.com/phasesresearchlab/espei/issues/81), [issue 305](https://github.com/phasesresearchlab/espei/issues/305))
 - Compute the Jacobians of residuals with respect to the fitted parameters with `get_residuals(parameters, jacobian=True)`, and the gradient of the likelihood with `get_likelihood_and_gradient`. `SciPyOptimizer` uses the gradient with `jac=True`, e.g. with `method="L-BFGS-B"` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 - Datasets are checked by pydantic models of each type of dataset (`FixedConfigurationDataset`, `EquilibriumPropertyDataset`, `ActivityDataset` and `ZPFDataset` in `espei.datasets`), and `espei.datasets.validate_dataset` returns the model of a dataset. Errors in a dataset are reported together, each with its location in the dataset. New checks catch datasets that were silently ignored, gave silently wrong results, or failed later with unclear errors, e.g. occupancies that don't sum to one, `reference_states` with outputs that don't use them, phase regions without a known phase composition, ZPF values with phases that are not in `phases`, and conditions that can't be used. ZPF mole fractions given as strings and equilibrium property data of one component can now be loaded ([\@bocklund](https://github.com/bocklund) - [issue 269](https://github.com/phasesresearchlab/espei/issues/269))
+- `FixedConfigurationPropertyResidual` evaluates the property at the fixed configurations directly instead of computing an equilibrium for every data point, which is 60-300x faster ([\@bocklund](https://github.com/bocklund) - [issue 313](https://github.com/phasesresearchlab/espei/issues/313))
 
 ### Breaking changes
 
@@ -19,6 +20,7 @@
 - Fix `setup_context` and the optimizers modifying the symbols of the Database passed to them ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))
 - Fix `ZPFResidual` and `EquilibriumPropertyResidual` giving parameter values to the wrong symbols when `symbols_to_fit` is not sorted ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))
 - Fix the `"disordered"` flag of ZPF data, and fitting data of phases with equivalent sublattices, data with a weight for each configuration, fixed configuration data without `solver.mode` and equilibrium property data of one component ([\@bocklund](https://github.com/bocklund) - [issue 308](https://github.com/phasesresearchlab/espei/issues/308))
+- Fix ZPF data of pure elements giving zero driving forces so unary phase transitions can be fit ([\@bocklund](https://github.com/bocklund) - [issue 312](https://github.com/phasesresearchlab/espei/issues/312))
 
 ### Deprecations
 
@@ -28,6 +30,7 @@
 ### Dependencies
 
 - Require pycalphad 0.12 or later.
+- dask and distributed are now optional and are only imported when MCMC uses a dask scheduler ([\@bocklund](https://github.com/bocklund) - [issue 311](https://github.com/phasesresearchlab/espei/issues/311))
 - Support Python 3.14 and 3.15 ([\@bocklund](https://github.com/bocklund) - [issue 306](https://github.com/phasesresearchlab/espei/issues/306))
 
 ## 0.9.1 (2026-06-05)
