@@ -13,9 +13,10 @@ def _copy_database(dbf):
 
 class OptimizerBase(object):
     """Enable fitting and replaying fitting steps"""
-    def __init__(self, dbf):
+    def __init__(self, dbf, phase_models=None):
         self.orig_dbf = _copy_database(dbf)
         self.dbf = _copy_database(dbf)
+        self.phase_models = phase_models
 
     def _fit(self, symbols, datasets, *args, **kwargs):
         """
