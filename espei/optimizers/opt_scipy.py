@@ -13,7 +13,7 @@ class SciPyOptimizer(OptimizerBase):
     """ESPEI optimizer using SciPy's optimize.minimize function"""
     def _fit(self, symbols, ds, method='Powell', maxiter=50, verbose=False, data_weights=None, jac=False, **kwargs):
         # Use Scipy's minimize with the Powell method to maximize the likelihood
-        ctx = setup_context(self.dbf, ds, symbols, data_weights=data_weights)
+        ctx = setup_context(self.dbf, ds, symbols, data_weights=data_weights, phase_models=self.phase_models)
 
         symbols_to_fit = ctx['symbols_to_fit']
         initial_guess = np.array([unpack_piecewise(self.dbf.symbols[s]) for s in symbols_to_fit])

@@ -2,6 +2,7 @@
 from espei.error_functions.context import setup_context
 from espei.optimizers.opt_base import OptimizerBase
 from espei.optimizers.opt_scipy import SciPyOptimizer
+from espei.utils import ModelTestException
 from pycalphad import Database
 from scipy.optimize import minimize
 import numpy as np
@@ -52,3 +53,14 @@ def test_scipy_optimizer_maximizes_the_likelihood(datasets_db, kwargs):
     fit_dbf = SciPyOptimizer(dbf).fit(['L_ALPHA'], datasets_db, **kwargs)
     assert fit_dbf.symbols['L_ALPHA'] == pytest.approx(2000.0, rel=1e-4)
     assert dbf.symbols == symbols_before
+
+
+def test_scipy_optimizer_uses_custom_models(datasets_db):
+    """SciPyOptimizer builds the model classes given in phase_models"""
+    datasets_db.insert(A_B_DATASET_HM_MIX_ALPHA)
+    phase_models = {
+        "components": ["A", "B"],
+        "phases": {"ALPHA": {"sublattice_model": [["A", "B"]], "sublattice_site_ratios": [1], "model": "espei.utils.ErrorModel"}},
+    }
+    with pytest.raises(ModelTestException):
+        SciPyOptimizer(Database(A_B_REGULAR_SOLUTION_TDB), phase_models=phase_models).fit(['L_ALPHA'], datasets_db)
