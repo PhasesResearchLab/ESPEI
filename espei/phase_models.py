@@ -1,18 +1,23 @@
-from typing import Dict, List, Optional, Set, Type
+from typing import Dict, List, Optional, Self, Set, Type
 
-from pydantic import BaseModel, PositiveFloat
+from pydantic import BaseModel, PositiveFloat, model_validator
 from pydantic.types import ImportString
 from pycalphad import Database, Model, variables as v
 
 from espei.typing import ComponentName, PhaseName, SpeciesName
 
 
-# TODO: validate that len(model) == len(coefficients)
 class ModelMetadata(BaseModel):
     sublattice_model: List[List[SpeciesName]]
     sublattice_site_ratios: List[PositiveFloat]
     # Fully qualified import path for a Python class that follows the pycalphad.Model API
     model: Optional[ImportString] = None
+
+    @model_validator(mode="after")
+    def _check_sublattices(self) -> Self:
+        if len(self.sublattice_model) != len(self.sublattice_site_ratios):
+            raise ValueError(f"sublattice_model defines {len(self.sublattice_model)} sublattice(s) while sublattice_site_ratios defines {len(self.sublattice_site_ratios)} sublattice(s), which must match.")
+        return self
 
 
 class SpeciesSpecification(BaseModel):
