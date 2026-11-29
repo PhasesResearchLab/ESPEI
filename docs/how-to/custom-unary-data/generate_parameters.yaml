@@ -1,0 +1,8 @@
+system:
+  phase_models: phase_models.json
+  datasets: input-data
+generate_parameters:
+  excess_model: linear
+  ref_state: custom_refstate.Bocklund2019
+output:
+  output_db: Cu-Mg.tdb

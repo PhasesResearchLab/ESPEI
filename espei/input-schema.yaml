@@ -48,7 +48,7 @@ generate_parameters:
       type: string
       required: True
       regex: 'linear'
-    ref_state:
+    ref_state:  # name in espei.refdata (e.g. SGTE91) or fully qualified import path
       type: string
       required: True
     ridge_alpha:  # ridge regression hyperparameter
@@ -130,6 +130,6 @@ mcmc:
       required: True
     data_weights:
       type: dict
-      default: {'ZPF': 1.0, 'ACR': 1.0, 'HM': 1.0, 'SM': 1.0, 'CPM': 1.0}
+      default: {'ZPF': 1.0, 'ACR': 1.0, 'GM': 1.0, 'HM': 1.0, 'SM': 1.0, 'CPM': 1.0}
     symbols:
       type: list

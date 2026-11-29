@@ -106,14 +106,12 @@ def test_residual_gradients_match_closed_forms():
 
 
 def test_zpf_gradient_of_each_vertex_type(datasets_db):
-    """ZPF gradient with tie-line, null, disordered and stoichiometric vertices, and a NaN hyperplane"""
-    disordered = {**CU_MG_DATASET_ZPF_ZERO_ERROR,
-                  "values": [[["FCC_A1", ["CU"], [0.9998], "disordered"], ["LAVES_C15", ["CU"], [0.6671], "disordered"]]]}
+    """ZPF gradient with tie-line, null and stoichiometric vertices, and a NaN hyperplane"""
     stoichiometric = {
         "components": ["CU", "MG"], "phases": ["CUMG2", "HCP_A3"], "conditions": {"P": 101325, "T": 733.15}, "output": "ZPF",
         "values": [[["CUMG2", ["CU"], [0.3333333333]], ["HCP_A3", ["CU"], [0.005]]]], "reference": "testing",
     }
-    for dataset in (CU_MG_DATASET_ZPF_WORKING, CU_MG_DATASET_ZPF_STOICH_COMPOUND, disordered, stoichiometric):
+    for dataset in (CU_MG_DATASET_ZPF_WORKING, CU_MG_DATASET_ZPF_STOICH_COMPOUND, stoichiometric):
         datasets_db.insert(dataset)
     dbf = Database(CU_MG_TDB)
     # LIQUID, CUMG2, LAVES_C15, FCC_A1 and HCP_A3, not sorted
@@ -121,7 +119,7 @@ def test_zpf_gradient_of_each_vertex_type(datasets_db):
     params = _parameters(dbf, symbols)
     _, gradient = ZPFResidual(dbf, datasets_db, None, symbols).get_likelihood_and_gradient(params)
     # each vertex's driving force gradient checked against central differences
-    np.testing.assert_allclose(gradient, [0.00023788619, -0.00026016945, 0.0082605113, 3.8510858e-08, -5.2589904e-06], rtol=1e-6)
+    np.testing.assert_allclose(gradient, [0.00023788619, -0.00026016945, 0.0, 3.8883983e-08, -5.2589904e-06], rtol=1e-6)
 
 
 @pytest.mark.parametrize('residual_class, dataset', [

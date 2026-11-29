@@ -5,7 +5,8 @@ from .utils import OptimizerError
 
 def _copy_database(dbf):
     "Copy of a Database whose symbols can be updated without changing the original."
-    # pycalphad's Database.__deepcopy__ shares symbols (and phases) with the original
+    # Workaround: pycalphad's Database.__deepcopy__ shares symbols (and phases) with the original.
+    # Use copy.deepcopy alone once pycalphad copies them.
     dbf_copy = copy.deepcopy(dbf)
     dbf_copy.symbols = dict(dbf.symbols)
     return dbf_copy
@@ -39,7 +40,7 @@ class OptimizerBase(object):
 
     @staticmethod
     def predict(params, context):
-        """Given a set of parameters and a context, return the resulting sum of square error.
+        """Given a set of parameters and a context, return the log-probability that the optimizer maximizes.
 
         Parameters
         ----------

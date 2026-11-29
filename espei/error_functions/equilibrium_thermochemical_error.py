@@ -17,6 +17,7 @@ from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
 from pycalphad import Workspace, as_property
 
 from espei import _parameter_sensitivities as sensitivities
+from espei.error_functions.non_equilibrium_thermochemical_error import PROPERTY_STD_DEVIATION
 from espei.error_functions.residual_base import ResidualFunction, gaussian_likelihood_gradient, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.shadow_functions import update_phase_record_parameters
@@ -69,12 +70,6 @@ def build_eqpropdata(data: tinydb.database.Document,
     """
     parameters = parameters if parameters is not None else {}
     data_weight_dict = data_weight_dict if data_weight_dict is not None else {}
-    property_std_deviation = {
-        'HM': 500.0,  # J/mol
-        'SM':   0.2,  # J/K-mol
-        'CPM':  0.2,  # J/K-mol
-    }
-
     params_keys, _ = extract_parameters(parameters)
 
     data_comps = list(set(data['components']).union({'VA'}))
@@ -108,12 +103,15 @@ def build_eqpropdata(data: tinydb.database.Document,
     # each other. Each individual composition needs to be computed
     # independently, since broadcasting over composition cannot be turned off
     # in pycalphad.
-    rav_comp_conds = [OrderedDict(zip(comp_conds.keys(), pt_comps)) for pt_comps in zip(*comp_conds.values())]
+    if len(comp_conds) > 0:
+        rav_comp_conds = [OrderedDict(zip(comp_conds.keys(), pt_comps)) for pt_comps in zip(*comp_conds.values())]
+    else:
+        rav_comp_conds = [OrderedDict()]  # one component has one composition, with no X conditions
 
     # Build weights, should be the same size as the values
     total_num_calculations = len(rav_comp_conds)*np.prod([len(vals) for vals in pot_conds.values()])
     dataset_weights = np.array(data.get('weight', 1.0)) * np.ones(total_num_calculations)
-    weights = (property_std_deviation.get(property_output, 1.0)/data_weight_dict.get(property_output, 1.0)/dataset_weights).flatten()
+    weights = (PROPERTY_STD_DEVIATION.get(property_output, 1.0)/data_weight_dict.get(property_output, 1.0)/dataset_weights).flatten()
 
     return EqPropData(dbf, species, data_phases, pot_conds, rav_comp_conds, models, params_keys, phase_record_factory, output, samples, weights, reference)
 

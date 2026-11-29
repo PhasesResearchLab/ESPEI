@@ -5,10 +5,10 @@ title: "Phase Models Schema"
 {{< include _json_callout.qmd >}}
 
 The JSON file for describing Calphad phases is conceptually similar to a
-setup file in Thermo-Calc\'s PARROT module. At the top of the file there
-is the `refdata` key that describes which reference state you would like
-to choose. Currently the reference states are strings referring to
-dictionaries in `pycalphad.refdata` only `"SGTE91"` is implemented.
+setup file in Thermo-Calc\'s PARROT module. The reference state for the
+pure elements is not part of the phase models. It is chosen by
+[`ref_state`](yaml_input_schema.qmd#input_yaml_generate_ref_state) when
+generating parameters.
 
 Each phase is described with the phase name as they key in the
 dictionary of phases. The details of that phase is a dictionary of
@@ -19,7 +19,7 @@ internal list contains all of the components in that sublattice. The
 `BCC_B2` sublattice model is
 `[["AL", "NI", "VA"], ["AL", "NI", "VA"], ["VA"]]`, thus there are three
 sublattices where the first two have Al, Ni, and vacancies.
-`sublattice_site_ratios` should be of the same length as the sublattice
+`sublattice_site_ratios` must be of the same length as the sublattice
 model (e.g. 3 for `BCC_B2`). The sublattice site ratios can be
 fractional or integers and do not have to sum to unity.
 
@@ -43,7 +43,6 @@ and `FCC_L10` can both have `FCC_A1` as an alias.
 
 ``` JSON
 {
-  "refdata": "SGTE91",
   "components": ["AL", "NI", "VA"],
   "phases": {
       "LIQUID" : {
@@ -75,5 +74,41 @@ and `FCC_L10` can both have `FCC_A1` as an alias.
       "sublattice_model": [["AL"], ["NI"]]
       }
     }
+}
+```
+
+## Species
+
+Sublattice models can contain species, such as associates, molecules or
+ions, as well as elements. Species are declared with the optional
+`species` key, where each species is named by its key and defined by its
+`constituents`, a dictionary of elements and their amounts, and an
+optional integer `charge` (default `0`). Species in an input database
+(e.g. `generate_parameters.input_db`) can be used without declaring them
+in the phase models.
+
+The `components` must be elements, and the constituents of each species
+must be elements in `components` or in the input database. A species
+cannot have the name of an element, and a species declared in the phase
+models must match a species with the same name in the input database.
+
+``` JSON
+{
+  "components": ["CU", "O", "VA"],
+  "species": {
+    "CU2O": {"constituents": {"CU": 2, "O": 1}},
+    "CU+2": {"constituents": {"CU": 1}, "charge": 2},
+    "O-2": {"constituents": {"O": 1}, "charge": -2}
+  },
+  "phases": {
+    "LIQUID": {
+      "sublattice_model": [["CU", "CU2O", "O"]],
+      "sublattice_site_ratios": [1]
+    },
+    "TENORITE": {
+      "sublattice_model": [["CU+2"], ["O-2"]],
+      "sublattice_site_ratios": [1, 1]
+    }
+  }
 }
 ```

@@ -45,12 +45,13 @@ quartodoc:
         contents:
           - auto: how-to/recipes
           - how-to/specifying_priors.qmd
-          - how-to/custom_unary_data.qmd
+          - how-to/custom-unary-data/index.qmd
           - how-to/schedulers.qmd
       - section: "Reference"
         contents:
           - reference/phase_models_schema.qmd
           - reference/dataset_schema.qmd
+          - reference/reference_states.qmd
           - reference/yaml_input_schema.qmd
           - section: "API Reference"
             href: reference/api/index.qmd
@@ -72,6 +73,11 @@ quartodoc:
     contents:
       - name: datasets.load_datasets
       - name: datasets.recursive_glob
+      - name: datasets.validate_dataset
+      - name: datasets.FixedConfigurationDataset
+      - name: datasets.EquilibriumPropertyDataset
+      - name: datasets.ActivityDataset
+      - name: datasets.ZPFDataset
   - title: espei.analsys
     contents:
       - name: analysis.truncate_arrays

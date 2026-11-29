@@ -16,8 +16,6 @@ import warnings
 
 import numpy as np
 import yaml
-import dask
-import distributed
 import symengine
 from tinydb import where
 import emcee
@@ -27,14 +25,12 @@ from pycalphad import Database
 import espei
 from espei.validation import schema
 from espei import generate_parameters
-from espei.utils import ImmediateClient, database_symbols_to_fit, import_qualified_object
-from espei.datasets import DatasetError, load_datasets, recursive_glob, apply_tags
+from espei.utils import database_symbols_to_fit, import_qualified_object
+from espei.datasets import DatasetError, DatasetWarning, load_datasets, recursive_glob, apply_tags
 from espei.optimizers.opt_mcmc import EmceeOptimizer
+from espei.phase_models import PhaseModelSpecification
 
 _log = logging.getLogger(__name__)
-
-# Force distributed's work-stealing to be False
-dask.config.set({'distributed.scheduler.work-stealing': False})
 
 parser = argparse.ArgumentParser(description=__doc__)
 
@@ -50,6 +46,12 @@ parser.add_argument(
     default=None,
     help="Check input datasets at the path. Does not run ESPEI.")
 
+parser.add_argument(
+    "--phase-models",
+    metavar="PATH",
+    default=None,
+    help="Phase models used to resolve species when checking datasets with `--check-datasets`.")
+
 parser.add_argument("--version", "-v", action='version',
                     version='%(prog)s version '+str(espei.__version__))
 
@@ -58,33 +60,9 @@ def log_version_info():
     """Print version info to the log"""
     _log.info('espei version       %s', espei.__version__)
     _log.info('pycalphad version   %s', pycalphad.__version__)
-    _log.info('dask version        %s', dask.__version__)
-    _log.info('distributed version %s', distributed.__version__)
     _log.info('symengine version   %s', symengine.__version__)
     _log.info('emcee version       %s', emcee.__version__)
     _log.info("If you use ESPEI for work presented in a publication, we ask that you cite the following paper:\n    %s", espei.__citation__)
-
-
-def _raise_dask_work_stealing():
-    """
-    Raise if work stealing is turned on in dask
-
-    Raises
-    -------
-    ValueError
-
-    Examples
-    --------
-    >>> _raise_dask_work_stealing()  # should not raise if dask is set correctly
-
-    """
-    import dask, distributed
-    has_work_stealing = dask.config.get('distributed.scheduler.work_stealing')
-    if has_work_stealing:
-        raise ValueError("The parameter 'distributed.scheduler.work-stealing' is on in dask. "
-                         "This parameter causes some instability for long-running processes. "
-                         "As of ESPEI v0.7.9, 'work-stealing' should be disabled automatically. "
-                         "If you are seeing this error, please contact a developer.")
 
 
 def get_run_settings(input_dict):
@@ -148,10 +126,22 @@ def run_espei(run_settings):
 
     log_version_info()
 
+    with open(system_settings['phase_models']) as fp:
+        phase_models = json.load(fp)
+
+    # species are checked against the Database the run starts from
+    input_dbf = None
+    if generate_parameters_settings is not None:
+        if generate_parameters_settings.get('input_db') is not None:
+            input_dbf = Database(generate_parameters_settings['input_db'])
+    elif mcmc_settings is not None and mcmc_settings.get('input_db'):
+        input_dbf = Database(mcmc_settings['input_db'])
+    species = PhaseModelSpecification(**phase_models).get_species(input_dbf)
+
     # load datasets and handle i/o
     _log.trace('Loading and checking datasets.')
     dataset_path = system_settings['datasets']
-    datasets = load_datasets(sorted(recursive_glob(dataset_path, '*.json')))
+    datasets = load_datasets(sorted(recursive_glob(dataset_path, '*.json')), species=species)
     apply_tags(datasets, system_settings.get('tags', dict()))
     removed_ids = datasets.remove(where('disabled') == True)
     if len(removed_ids) > 0:
@@ -160,18 +150,12 @@ def run_espei(run_settings):
         _log.warning('No datasets were found in the path %s. This should be a directory containing dataset files ending in `.json`.', dataset_path)
     _log.trace('Finished checking datasets')
 
-    with open(system_settings['phase_models']) as fp:
-        phase_models = json.load(fp)
-
     if generate_parameters_settings is not None:
         refdata = generate_parameters_settings['ref_state']
         excess_model = generate_parameters_settings['excess_model']
         ridge_alpha = generate_parameters_settings['ridge_alpha']
         aicc_penalty = generate_parameters_settings['aicc_penalty_factor']
-        input_dbf = generate_parameters_settings.get('input_db', None)
         fitting_description = generate_parameters_settings['fitting_description']
-        if input_dbf is not None:
-            input_dbf = Database(input_dbf)
         dbf = generate_parameters(phase_models, datasets, refdata, excess_model,
                                   ridge_alpha=ridge_alpha, dbf=input_dbf,
                                   aicc_penalty_factor=aicc_penalty, fitting_description=fitting_description)
@@ -188,16 +172,15 @@ def run_espei(run_settings):
         # check that the MCMC output files do not already exist
         # only matters if we are actually running MCMC
         if tracefile is not None and os.path.exists(tracefile):
-            raise OSError('Tracefile "%s" exists and would be overwritten by a new run. Use the ``output.tracefile`` setting to set a different name.', tracefile)
+            raise OSError(f'Tracefile "{tracefile}" exists and would be overwritten by a new run. Use the `output.tracefile` setting to set a different name.')
         if probfile is not None and os.path.exists(probfile):
-            raise OSError('Probfile "%s" exists and would be overwritten by a new run. Use the ``output.probfile`` setting to set a different name.', probfile)
+            raise OSError(f'Probfile "{probfile}" exists and would be overwritten by a new run. Use the `output.probfile` setting to set a different name.')
 
         # scheduler setup
         if mcmc_settings['scheduler'] is not None:
-            _raise_dask_work_stealing()  # check for work-stealing
+            from espei.dask_utils import ImmediateClient
+            from distributed import LocalCluster, __version__ as distributed_version
             if mcmc_settings['scheduler'] == 'dask':
-                _raise_dask_work_stealing()  # check for work-stealing
-                from distributed import LocalCluster
                 cores = mcmc_settings.get('cores', multiprocessing.cpu_count())
                 if (cores > multiprocessing.cpu_count()):
                     cores = multiprocessing.cpu_count()
@@ -213,9 +196,11 @@ def run_espei(run_settings):
                     _log.info("Install bokeh to use the dask bokeh server.")
             else: # we were passed a scheduler file name
                 client = ImmediateClient(scheduler_file=mcmc_settings['scheduler'])
+                if client.run_on_scheduler(lambda dask_scheduler: 'stealing' in dask_scheduler.extensions):
+                    _log.warning("Work stealing is on in the dask scheduler and can kill runs. Turn it off with the environment variable DASK_DISTRIBUTED__SCHEDULER__WORK_STEALING=False.")
             client.run(espei.logger.config_logger, verbosity=log_verbosity, filename=log_filename)
             client.run(np.set_printoptions, linewidth=sys.maxsize)
-            _log.info("Running with dask scheduler: %s [%s cores]" % (client.scheduler, sum(client.ncores().values())))
+            _log.info("Running with dask scheduler: %s [%s cores, distributed version %s]" % (client.scheduler, sum(client.ncores().values()), distributed_version))
         else:
             client = None
             _log.info("Not using a parallel scheduler. ESPEI is running MCMC on a single core.")
@@ -282,11 +267,23 @@ def main():
         if(len(dataset_filenames) == 0):
             errors.append(OSError("No input .json files detected at "+str(os.path.normpath(args.check_datasets))+", is your path correct?"))
 
-        for dataset in dataset_filenames:
-            try:
-                load_datasets([dataset])
-            except (ValueError, DatasetError) as e:
-                errors.append(e)
+        species = None
+        if args.phase_models is not None:
+            with open(args.phase_models) as fp:
+                species = PhaseModelSpecification(**json.load(fp)).get_species()
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DatasetWarning)
+            for dataset in dataset_filenames:
+                try:
+                    load_datasets([dataset], species=species)
+                except (ValueError, DatasetError) as e:
+                    errors.append(e)
+        for w in caught:
+            if issubclass(w.category, DatasetWarning):
+                print(f"Warning: {w.message}")
+            else:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         if len(errors) > 0:
             print(*errors, sep='\n')
             return 1
@@ -308,7 +305,7 @@ def main():
         with open(input_file) as f:
             input_settings = json.load(f)
     else:
-        raise ValueError('Unknown file type %s for input file %s. YAML and JSON are supported', ext, input_file)
+        raise ValueError(f'Unknown file type "{ext}" of the input file {input_file}. Use a YAML (.yaml or .yml) or JSON (.json) file.')
 
     run_espei(input_settings)
 

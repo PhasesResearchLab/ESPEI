@@ -51,6 +51,13 @@ def test_activity_residual_function(datasets_db):
     assert np.isclose(likelihood, -257.41020886970756, rtol=1e-6)
 
 
+def test_activity_data_without_reference(datasets_db):
+    """Activity data without a reference give a likelihood (gh-269)."""
+    datasets_db.insert({k: x for k, x in CR_NI_ACTIVITY.items() if k != "reference"})
+    dbf = Database(CR_NI_TDB)
+    assert np.isfinite(calculate_activity_error(dbf, ['CR', 'NI', 'VA'], list(dbf.phases.keys()), datasets_db, {}, {}, {}))
+
+
 def test_subsystem_activity_probability(datasets_db):
     """Test binary Cr-Ni data produces the same probability regardless of whether the main system is a binary or ternary."""
 
@@ -128,13 +135,88 @@ def test_fixed_configuration_residual_with_internal_degrees_of_freedom(datasets_
     assert np.allclose(residuals, [0.0])
 
 
+CU_O_CHARGED_TDB = """ELEMENT VA VACUUM 0 0 0 !
+ELEMENT CU FCC_A1 63.546 5004.1 33.15 !
+ELEMENT O 1/2_MOLE_O2(G) 15.999 4341.0 102.52 !
+SPECIES CU+1 CU1/+1 !
+SPECIES CU2O CU2O1 !
+TYPE_DEFINITION % SEQ * !
+PHASE ALPHA % 1 1 !
+CONSTITUENT ALPHA :CU+1,CU2O: !
+PARAMETER L(ALPHA,CU+1,CU2O;0) 1 -20000; 10000 N !
+"""
+
+
+def test_fixed_configuration_residual_with_charged_species(datasets_db):
+    """Site fractions of species whose escaped names sort differently than their names are not swapped"""
+    dbf = Database(CU_O_CHARGED_TDB)
+    datasets_db.insert({
+        "components": ["CU", "O"], "phases": ["ALPHA"], "output": "HM_MIX",
+        "solver": {"mode": "manual", "sublattice_site_ratios": [1.0],
+                   "sublattice_configurations": [[["CU+1", "CU2O"]]], "sublattice_occupancies": [[[0.2, 0.8]]]},
+        "conditions": {"P": 101325, "T": 1000}, "values": [[[0.0]]], "reference": "charged species",
+    })
+
+    residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
+
+    # HM_MIX = L0 y(CU+1) y(CU2O) / (y(CU+1) + 3 y(CU2O)) per mole of atoms
+    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    assert np.allclose(residuals, [-20000 * 0.2 * 0.8 / (0.2 + 3 * 0.8)])
+
+
+ELEVEN_SUBLATTICE_TDB = """ELEMENT A BLANK 0 0 0 !
+ELEMENT B BLANK 0 0 0 !
+PHASE BIG % 11 1 1 1 1 1 1 1 1 1 1 1 !
+CONSTITUENT BIG :A,B:A:A:A:A:A:A:A:A:A:A,B: !
+PARAMETER G(BIG,B:A:A:A:A:A:A:A:A:A:A;0) 1 -1000; 6000 N !
+PARAMETER G(BIG,A:A:A:A:A:A:A:A:A:A:B;0) 1 -5000; 6000 N !
+"""
+
+
+def test_fixed_configuration_residual_with_more_than_ten_sublattices(datasets_db):
+    """Site fractions of sublattice 10, whose names sort before those of sublattice 2, are not swapped"""
+    dbf = Database(ELEVEN_SUBLATTICE_TDB)
+    datasets_db.insert({
+        "components": ["A", "B"], "phases": ["BIG"], "output": "HM",
+        "solver": {"mode": "manual", "sublattice_site_ratios": [1] * 11,
+                   "sublattice_configurations": [[["A", "B"]] + ["A"] * 9 + [["A", "B"]]],
+                   "sublattice_occupancies": [[[0.2, 0.8]] + [1] * 9 + [[0.9, 0.1]]]},
+        "conditions": {"P": 101325, "T": 298.15}, "values": [[[0.0]]], "reference": "eleven sublattices",
+    })
+
+    residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
+
+    # HM = y(B, 0) y(A, 10) G(B:A:...:A) + y(A, 0) y(B, 10) G(A:...:A:B) per mole of atoms
+    residuals = residual_func.get_residuals(np.asarray([]))[0]
+    assert np.allclose(residuals, [(0.8 * 0.9 * -1000 + 0.2 * 0.1 * -5000) / 11])
+
+
+def test_fixed_configuration_residual_with_electron_element(datasets_db):
+    """Fixed configuration residuals work for databases that declare the electron (/-)"""
+    dbf = Database("ELEMENT /- ELECTRON_GAS 0.0 0.0 0.0 !\n" + A_B_REGULAR_SOLUTION_TDB)
+    datasets_db.insert({
+        "components": ["A", "B"], "phases": ["ALPHA"], "output": "HM_MIX",
+        "solver": {"mode": "manual", "sublattice_site_ratios": [1],
+                   "sublattice_configurations": [[["A", "B"]], [["A", "B"]]],
+                   "sublattice_occupancies": [[[0.5, 0.5]], [[0.2, 0.8]]]},
+        "conditions": {"P": 101325, "T": 600}, "values": [[[0.0, 0.0]]], "reference": "regular solution",
+    })
+
+    residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=['L_ALPHA'])
+
+    # HM_MIX = L x_A x_B for a regular solution
+    residuals, weights = residual_func.get_residuals(np.asarray([2000.0]))
+    assert len(residuals) == len(weights)
+    assert np.allclose(residuals, [500.0, 320.0])
+
+
 def test_get_thermochemical_data_filters_configurations_when_all_configurations_are_invalid(datasets_db):
     datasets_db.insert(CU_MG_HM_MIX_CUMG2_ALL_INVALID)  # No valid configurations
 
     dbf = Database(CU_MG_TDB)
     comps = ["CU", "MG", "VA"]
     phases = ["CUMG2"]
-    thermochemical_data = get_thermochemical_data(dbf, comps, phases, datasets_db)
+    thermochemical_data = get_thermochemical_data(dbf, comps, phases, datasets_db, symbols_to_fit=[])
     print('thermochemical data:', thermochemical_data)
     assert thermochemical_data[0]["calculate_dict"]["values"].shape == (0,)
 
@@ -308,6 +390,14 @@ def test_subsystem_non_equilibrium_thermochemcial_probability(datasets_db):
     assert np.isclose(prob, bin_prob)
 
 
+def test_zpf_data_without_reference(datasets_db):
+    """ZPF data without a reference give a likelihood (gh-269)."""
+    datasets_db.insert({k: x for k, x in CU_MG_DATASET_ZPF_ZERO_ERROR.items() if k != "reference"})
+    dbf = Database(CU_MG_TDB)
+    zpf_data = get_zpf_data(dbf, ['CU', 'MG', 'VA'], list(dbf.phases.keys()), datasets_db, {})
+    assert np.isclose(calculate_zpf_error(zpf_data, np.array([])), 2 * scipy.stats.norm(loc=0, scale=1000.0).logpdf(0.0), rtol=1e-6)
+
+
 def test_zpf_error_zero(datasets_db):
     """Test that sum of square ZPF errors returns 0 for an exactly correct result"""
     datasets_db.insert(CU_MG_DATASET_ZPF_ZERO_ERROR)
@@ -338,6 +428,18 @@ def test_zpf_residual_function(datasets_db):
     # ZPF weight = 1 kJ and there are two points in the tieline
     zero_error_prob = np.sum(scipy.stats.norm(loc=0, scale=1000.0).logpdf([0.0, 0.0]))
     assert np.isclose(likelihood, zero_error_prob, rtol=1e-6)
+
+
+def test_zpf_residual_function_without_data(datasets_db):
+    """ZPF residuals are empty without ZPF data"""
+    dbf = Database(CU_MG_TDB)
+
+    residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
+
+    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    assert residuals == []
+    assert weights == []
+    assert residual_func.get_likelihood(np.asarray([])) == 0.0
 
 
 def test_subsystem_zpf_probability(datasets_db):
@@ -419,6 +521,48 @@ def test_zpf_error_works_for_stoichiometric_cmpd_tielines(datasets_db):
     assert np.isclose(likelihood, zero_error_probability, rtol=1e-6)
 
 
+def test_zpf_residual_of_a_unary_melting_point(datasets_db):
+    """Below the melting point of Cu, the driving force of its liquid is minus the Gibbs energy of melting"""
+    datasets_db.insert({"components": ["CU"], "phases": ["FCC_A1", "LIQUID"], "output": "ZPF", "conditions": {"P": 101325, "T": 1300},
+                        "values": [[["FCC_A1", [], []], ["LIQUID", [], []]]], "reference": "Cu melts at 1357.77 K in the Database"})
+    residual_func = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
+    residuals = np.ravel(residual_func.get_residuals(np.asarray([]))[0])
+    T = 1300
+    # GLIQCU - GHSERCU
+    assert np.allclose(residuals, [0.0, -(12964.735 - 9.511904*T - 5.8489E-21*T**7)])
+
+
+def test_zpf_driving_force_of_disordered_phase_compositions(datasets_db):
+    """Disordered phase compositions of order-disorder models are calculated with the disordered phase, also when the parameters being fit order the phase."""
+    # gamma'/gamma boundary (Jia 1990), with gamma as disordered FCC_L12, as FCC_A1 and as FCC_L12, which orders there with the fit parameter
+    gamma_prime, gamma = ["FCC_L12", ["NI"], [0.755]], [["NI"], [0.874]]
+    datasets_db.insert({"components": ["AL", "NI"], "phases": ["FCC_A1", "FCC_L12"], "conditions": {"P": 101325, "T": 973}, "output": "ZPF", "reference": "90JIA",
+                        "values": [[gamma_prime, ["FCC_L12", *gamma, "disordered"]], [gamma_prime, ["FCC_A1", *gamma]], [gamma_prime, ["FCC_L12", *gamma]]]})
+    # Fit the L12 ordering energy, UALNI = -22212.8931 + 4.39570389*T in the assessment
+    dbf = Database(AL_NI_FCC_TDB.replace("-22212.8931+4.39570389*T", "VV0000+4.39570389*T") + "FUNCTION VV0000 298.15 -22212.8931; 6000 N !")
+    zpf_data = get_zpf_data(dbf, ['AL', 'NI', 'VA'], ['FCC_L12'], datasets_db, {'VV0000': -22212.8931})
+    driving_forces, weights = calculate_zpf_driving_forces(zpf_data, np.array([-30000.0]))
+    assert np.allclose(driving_forces[0], [-1.2, -948.2, -1.2, -948.2, -1.2, -505.9], atol=0.1)
+
+
+def test_zpf_data_with_disordered_phase_without_disordered_phase_raises(datasets_db):
+    """Disordered phase compositions of phases without a disordered phase raise."""
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["CUMG2", "LIQUID"], "conditions": {"P": 101325, "T": 758}, "output": "ZPF",
+                        "values": [[["CUMG2", ["MG"], [0.667], "disordered"], ["LIQUID", ["MG"], [0.855]]]]})
+    dbf = Database(CU_MG_TDB)
+    with pytest.raises(ValueError, match="CUMG2 is \"disordered\""):
+        get_zpf_data(dbf, ['CU', 'MG', 'VA'], sorted(dbf.phases), datasets_db, {})
+
+
+def test_zpf_data_with_phases_that_are_not_in_the_system_are_not_used(datasets_db):
+    """ZPF datasets are only used if all their phases are in the system."""
+    datasets_db.insert(CU_MG_DATASET_ZPF_WORKING)
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["LAVES_C15", "LIQUID"], "conditions": {"P": 101325, "T": 1003}, "output": "ZPF", "reference": "bagnoud1978",
+                        "values": [[["LAVES_C15", ["MG"], [0.31]], ["LIQUID", ["MG"], [0.44]]]]})
+    zpf_data = get_zpf_data(Database(CU_MG_TDB), ['CU', 'MG', 'VA'], ['FCC_A1', 'LIQUID'], datasets_db, {})
+    assert [data['dataset_reference'] for data in zpf_data] == ['Sahmen1908']
+
+
 def test_non_equilibrium_thermochemcial_species(datasets_db):
     """Test species work for non-equilibrium thermochemical data."""
 
@@ -460,6 +604,16 @@ def test_equilibrium_thermochemical_error_unsupported_property(datasets_db):
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CR', 'NI'], phases, datasets_db)
     residuals, weights = calc_prop_differences(eqdata[0], np.array([]))
     assert np.all(np.isclose(residuals, EXPECTED_VALUES, atol=1e-3))
+
+
+def test_equilibrium_property_data_of_one_component(datasets_db):
+    """Equilibrium property data of one component, which have no X conditions, are calculated."""
+    # Enthalpy of liquid Cu from the SGTE unary data
+    datasets_db.insert({"components": ["CU"], "phases": ["LIQUID"], "output": "HM", "conditions": {"P": 101325, "T": [1400.0, 1500.0]}, "values": [[[43885.0], [47023.0]]]})
+    residual_func = EquilibriumPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
+    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    assert np.allclose(residuals, 0.455, atol=1e-3)
+    assert len(weights) == 2
 
 
 def test_equilibrium_property_residual_function(datasets_db):
@@ -660,3 +814,20 @@ def test_fixed_configuration_residual_excludes_contributions_from_formation_prop
     residuals, _ = residual_func.get_residuals(np.asarray([]))
     # an ideal solution without ideal mixing has no entropy of mixing or of formation
     assert np.allclose(residuals, [0.0], atol=1e-8)
+
+
+@pytest.mark.parametrize('residual_class, dataset', [
+    (ZPFResidual, A_B_DATASET_ZPF_ALPHA_BETA),
+    (EquilibriumPropertyResidual, A_B_DATASET_HM_ALPHA),
+], ids=['ZPF', 'EquilibriumProperty'])
+def test_residual_parameters_follow_the_order_of_symbols_to_fit(datasets_db, residual_class, dataset):
+    """The same parameter values give the same likelihood whatever the order of symbols_to_fit"""
+    datasets_db.insert(dataset)
+    dbf = Database(A_B_C_TWO_PHASE_TDB)
+    values = {'VV0000': -12000.0, 'VV0001': -2000.0}
+    likelihoods = []
+    for symbols in (['VV0000', 'VV0001'], ['VV0001', 'VV0000']):
+        residual_func = residual_class(dbf, datasets_db, phase_models=None, symbols_to_fit=symbols)
+        likelihoods.append(residual_func.get_likelihood(np.array([values[s] for s in symbols])))
+    assert np.isfinite(likelihoods[0])
+    assert np.isclose(likelihoods[1], likelihoods[0], rtol=1e-12)
