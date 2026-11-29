@@ -46,14 +46,16 @@ def _ser_value(dbf: Database, element: str, per_formula_unit, gibbs_energy: bool
         symbols = {Symbol(s): val for s, val in dbf.symbols.items() if parameters is None or s not in parameters}
         return Model.symbol_replace(Symbol(ghser), symbols)
     model = model_classes.get(phase_name, Model)(dbf, [element, "VA"], phase_name, parameters=parameters)
-    endmembers = [em for em in itertools.product(*[sorted(subl) for subl in model.constituents])
-                  if sum(sp.number_of_atoms for sp in em) > 0]
-    if len(endmembers) != 1:
-        raise NotImplementedError(f"The SER phase of {element}, {phase_name}, has {len(endmembers)} configurations of pure {element}. Only one is supported.")
-    if not _param_present_in_database(dbf, phase_name, [(sp.name,) for sp in endmembers[0]], "G"):
+    # Only endmembers with a Gibbs energy can be the SER
+    points = [_endmember_point(model, em) for em in itertools.product(*[sorted(subl) for subl in model.constituents])
+              if sum(sp.number_of_atoms for sp in em) > 0 and _param_present_in_database(dbf, phase_name, [(sp.name,) for sp in em], "G")]
+    if len(points) == 0:
         raise ValueError(f"The SER phase of {element}, {phase_name}, has no Gibbs energy parameter for pure {element}.")
-    point = _endmember_point(model, endmembers[0])
-    return per_formula_unit(model).xreplace(point) / model._site_ratio_normalization.xreplace(point)
+    if len(points) > 1:
+        # e.g. O, O2, O3 in a gas
+        symbols = {Symbol(s): val for s, val in dbf.symbols.items()}
+        points = [min(points, key=lambda point: float(Model.symbol_replace(model.GM.xreplace(point), symbols).xreplace({v.T: 298.15, v.P: 1e5})))]
+    return per_formula_unit(model).xreplace(points[0]) / model._site_ratio_normalization.xreplace(points[0])
 
 
 def _reference_property(model: Model, prop: str, reference: str, excluded_contributions: Sequence[str] = (),
