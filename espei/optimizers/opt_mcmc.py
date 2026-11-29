@@ -36,8 +36,7 @@ class EmceeOptimizer(OptimizerBase):
     [2] Foreman-Mackey, Hogg, Lang, Goodman, emcee: The MCMC Hammer. Publ. Astron. Soc. Pac. 125, 306-312 (2013).
     """
     def __init__(self, dbf, phase_models=None, scheduler=None):
-        super(EmceeOptimizer, self).__init__(dbf)
-        self.phase_models = phase_models
+        super().__init__(dbf, phase_models=phase_models)
         self.scheduler = scheduler
         self.save_interval = 1
         # These are set by the _fit method
