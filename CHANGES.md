@@ -16,6 +16,7 @@
 - Fix `ZPFResidual` and `EquilibriumPropertyResidual` giving parameter values to the wrong symbols when `symbols_to_fit` is not sorted ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))
 - Fix the `"disordered"` flag of ZPF data, and fitting data of phases with equivalent sublattices, data with a weight for each configuration, fixed configuration data without `solver.mode` and equilibrium property data of one component ([\@bocklund](https://github.com/bocklund) - [issue 308](https://github.com/phasesresearchlab/espei/issues/308))
 - Fix ZPF data of pure elements giving zero driving forces so unary phase transitions can be fit ([\@bocklund](https://github.com/bocklund) - [issue 312](https://github.com/phasesresearchlab/espei/issues/312))
+- Phase models raise an error when `sublattice_model` and `sublattice_site_ratios` have different numbers of sublattices ([\@bocklund](https://github.com/bocklund) - [issue 314](https://github.com/phasesresearchlab/espei/issues/314))
 
 ### Deprecations
 

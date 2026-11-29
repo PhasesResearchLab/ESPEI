@@ -159,6 +159,17 @@ def test_database_initialization_raises_for_invalid_species(components, species,
         initialize_database(phase_models, "SGTE91", dbf=dbf)
 
 
+@pytest.mark.parametrize("sublattice_model, site_ratios", [
+    ([["CU", "MG"]], [1, 3]),
+    ([["CU"], ["MG", "VA"]], [1]),
+])
+def test_database_initialization_raises_for_sublattice_count_mismatch(sublattice_model, site_ratios):
+    """Phases whose sublattice model and site ratios define different numbers of sublattices raise"""
+    phase_models = {"components": ["CU", "MG", "VA"], "phases": {"FCC_A1": {"sublattice_model": sublattice_model, "sublattice_site_ratios": site_ratios}}}
+    with pytest.raises(ValueError, match="sublattice_site_ratios defines"):
+        initialize_database(phase_models, "SGTE91")
+
+
 def test_database_initialization_uses_elements_from_input_database():
     """An element without reference data can be defined by the input Database, and VA and /- get no GHSER functions"""
     dbf = Database.from_string("ELEMENT /- ELECTRON_GAS 0 0 0 !\nELEMENT VA VACUUM 0 0 0 !\nELEMENT H 1/2_MOLE_H2(G) 1.0079 4234.0 65.285 !\nFUNCTION GHSERHH 298.15 -1000; 6000 N !", fmt="tdb")

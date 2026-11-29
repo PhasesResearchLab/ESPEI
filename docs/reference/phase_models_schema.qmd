@@ -19,7 +19,7 @@ internal list contains all of the components in that sublattice. The
 `BCC_B2` sublattice model is
 `[["AL", "NI", "VA"], ["AL", "NI", "VA"], ["VA"]]`, thus there are three
 sublattices where the first two have Al, Ni, and vacancies.
-`sublattice_site_ratios` should be of the same length as the sublattice
+`sublattice_site_ratios` must be of the same length as the sublattice
 model (e.g. 3 for `BCC_B2`). The sublattice site ratios can be
 fractional or integers and do not have to sum to unity.
 
