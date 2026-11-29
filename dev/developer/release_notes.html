@@ -275,7 +275,7 @@ ul.task-list li input[type="checkbox"] {
       <img src="../_static/ESPEI-logo-withtext.png" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.9.2.dev28+g7e5e89e10</a> 
+      <a href="../">ESPEI v0.9.2.dev29+gecbfff83f</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -399,7 +399,7 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../how-to/custom_unary_data.html" class="sidebar-item-text sidebar-link">
+  <a href="../how-to/custom-unary-data/index.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Custom unary reference states</span></a>
   </div>
 </li>
@@ -858,6 +858,7 @@ ul.task-list li input[type="checkbox"] {
 <li>Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same <code>_FORM</code> and <code>_MIX</code> reference states, fixing bugs where excluded model contributions (e.g.&nbsp;magnetism) were handled differently between them. See the new <a href="https://espei.org/dev/reference/reference_states.html">Reference States</a> page (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/81">issue 81</a>, <a href="https://github.com/phasesresearchlab/espei/issues/305">issue 305</a>)</li>
 <li>Datasets are checked by pydantic models of each type of dataset (<code>FixedConfigurationDataset</code>, <code>EquilibriumPropertyDataset</code>, <code>ActivityDataset</code> and <code>ZPFDataset</code> in <code>espei.datasets</code>), and <code>espei.datasets.validate_dataset</code> returns the model of a dataset. Errors in a dataset are reported together, each with its location in the dataset. New checks catch datasets that were silently ignored, gave silently wrong results, or failed later with unclear errors, e.g.&nbsp;occupancies that don’t sum to one, <code>reference_states</code> with outputs that don’t use them, phase regions without a known phase composition, ZPF values with phases that are not in <code>phases</code>, and conditions that can’t be used. ZPF mole fractions given as strings and equilibrium property data of one component can now be loaded (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/269">issue 269</a>)</li>
 <li><code>FixedConfigurationPropertyResidual</code> evaluates the property at the fixed configurations directly instead of computing an equilibrium for every data point, which is 60-300x faster (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/313">issue 313</a>)</li>
+<li><code>ref_state</code> accepts the import path of a custom reference state, e.g.&nbsp;<code>ref_state: custom_refstate.Bocklund2019</code>, so it no longer needs to be installed as a package (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/315">issue 315</a>)</li>
 </ul>
 </section>
 <section id="bug-fixes" class="level3">
@@ -868,12 +869,14 @@ ul.task-list li input[type="checkbox"] {
 <li>Fix <code>ZPFResidual</code> and <code>EquilibriumPropertyResidual</code> giving parameter values to the wrong symbols when <code>symbols_to_fit</code> is not sorted (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/307">issue 307</a>)</li>
 <li>Fix the <code>"disordered"</code> flag of ZPF data, and fitting data of phases with equivalent sublattices, data with a weight for each configuration, fixed configuration data without <code>solver.mode</code> and equilibrium property data of one component (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/308">issue 308</a>)</li>
 <li>Fix ZPF data of pure elements giving zero driving forces so unary phase transitions can be fit (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/312">issue 312</a>)</li>
+<li>Fix phase aliases of reference phases changing the built-in SER data used by later runs (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/315">issue 315</a>)</li>
 <li>Phase models raise an error when <code>sublattice_model</code> and <code>sublattice_site_ratios</code> have different numbers of sublattices (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/314">issue 314</a>)</li>
 </ul>
 </section>
 <section id="deprecations" class="level3">
 <h3 class="anchored" data-anchor-id="deprecations">Deprecations</h3>
 <ul>
+<li>Remove the <code>espei.reference_states</code> entry point plugins. Use the import path instead, e.g.&nbsp;<code>ref_state: refstate.CustomRefstate2020</code> (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/315">issue 315</a>)</li>
 <li><code>espei.datasets.check_dataset</code> and <code>espei.datasets.clean_dataset</code> are deprecated and will be removed in ESPEI 0.11. Use <code>espei.datasets.validate_dataset</code> instead. <code>espei.datasets.recursive_map</code> is removed.</li>
 <li>Sublattices of one species given as the species in fixed configuration datasets are deprecated. Give every sublattice as a list, e.g.&nbsp;<code>[["CU"], ["CU", "MG"]]</code> with occupancies <code>[[1.0], [0.25, 0.75]]</code> rather than <code>["CU", ["CU", "MG"]]</code> with <code>[1.0, [0.25, 0.75]]</code>. <code>espei --check-datasets</code> lists the datasets to update (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/308">issue 308</a>)</li>
 </ul>
