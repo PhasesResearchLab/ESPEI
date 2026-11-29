@@ -99,6 +99,20 @@ def test_database_initialization_custom_refstate():
     delattr(espei.refdata, CUSTOM_REFDATA_NAME + "SER")
 
 
+def test_database_initialization_aliased_reference_phase_does_not_leak():
+    """An alias of a reference phase applies only to the Database it was initialized with."""
+    aliased_phase_models = {
+        "components": ["CU", "MG"],
+        "phases": {"FCC": {"aliases": ["FCC_A1"], "sublattice_model": [["CU", "MG"]], "sublattice_site_ratios": [1]}},
+    }
+    phase_models = {
+        "components": ["CU", "MG"],
+        "phases": {"FCC_A1": {"sublattice_model": [["CU", "MG"]], "sublattice_site_ratios": [1]}},
+    }
+    assert initialize_database(aliased_phase_models, "SGTE91").refstates["CU"]["phase"] == "FCC"
+    assert initialize_database(phase_models, "SGTE91").refstates["CU"]["phase"] == "FCC_A1"
+
+
 def test_database_initialization_adds_GHSER_data():
     phase_models = {
         "components": ["CR", "NI"],
@@ -117,6 +131,20 @@ def test_database_initialization_adds_GHSER_data():
     dbf = initialize_database(phase_models, "SGTE91")
     assert dbf.symbols["GHSERCR"] != symengine.S.Zero
     assert dbf.symbols["GHSERNI"] != symengine.S.Zero
+
+
+def test_database_initialization_ref_state_import_path():
+    """Reference states can be given by fully qualified import path."""
+    phase_models = {
+        "components": ["CU", "MG"],
+        "phases": {
+            "FCC_A1": {"sublattice_model": [["CU", "MG"]], "sublattice_site_ratios": [1]},
+            "HCP_A3": {"sublattice_model": [["CU", "MG"]], "sublattice_site_ratios": [1]},
+        }
+    }
+    dbf = initialize_database(phase_models, "espei.refdata.SGTE91")
+    assert dbf == initialize_database(phase_models, "SGTE91")
+    assert len(dbf._parameters) == 4  # Cu and Mg lattice stabilities in both phases
 
 
 CU_O_SPECIES_PHASE_MODELS = {

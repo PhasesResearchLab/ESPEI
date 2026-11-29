@@ -6,12 +6,17 @@ from typing import Dict, Union
 from pycalphad import Database, variables as v
 from symengine import Symbol
 from tinydb import where
-import espei.refdata
 from espei.phase_models import PhaseModelSpecification
 from espei.sublattice_tools import generate_endmembers, generate_symmetric_group
-from espei.utils import extract_aliases
+from espei.utils import extract_aliases, import_qualified_object
 
 _log = logging.getLogger(__name__)
+
+
+def _import_ref_state(name):
+    """Import reference data by name in espei.refdata (e.g. 'SGTE91') or fully qualified path (e.g. 'my_module.MyRefState')."""
+    return import_qualified_object(name if "." in name else f"espei.refdata.{name}")
+
 
 def _get_ser_data(element, ref_state, fallback_ref_state="SGTE91") -> Dict[str, Union[str, float]]:
     """Return a dictionary of the standard element reference (SER) data.
@@ -19,10 +24,12 @@ def _get_ser_data(element, ref_state, fallback_ref_state="SGTE91") -> Dict[str, 
     If no SER data is found, returns an empty dictionary.
     """
     ser_ref_state = ref_state + "SER"
-    # Return an empty dict for backwards compatibility, since the SER data may not exist
-    ser_dict = getattr(espei.refdata, ser_ref_state, {})
+    try:
+        ser_dict = _import_ref_state(ser_ref_state)
+    except AttributeError:  # SER data is optional
+        ser_dict = {}
     fallback_ser_ref_state = fallback_ref_state + "SER"
-    fallback_ser_dict = getattr(espei.refdata, fallback_ser_ref_state)
+    fallback_ser_dict = _import_ref_state(fallback_ser_ref_state)
     el_ser_data = ser_dict.get(element)
     if el_ser_data is None and ref_state == fallback_ref_state:
         # No data found, no fallback alternative
@@ -102,7 +109,8 @@ def initialize_database(phase_models, ref_state, dbf=None, fallback_ref_state="S
     phase_models : Dict[str, Any]
         Dictionary of components and phases to fit.
     ref_state : str
-        String of the reference data to use, e.g. 'SGTE91' or 'SR2016'
+        Name of a reference state in espei.refdata, e.g. 'SGTE91' or 'SR2016', or the
+        fully qualified import path of a custom reference state, e.g. 'my_module.MyRefState'
     dbf : Optional[Database]
         Initial pycalphad Database that can have parameters that would not be fit by ESPEI
     fallback_ref_state : str
@@ -119,8 +127,8 @@ def initialize_database(phase_models, ref_state, dbf=None, fallback_ref_state="S
     """
     if dbf is None:
         dbf = Database()
-    refdata = getattr(espei.refdata, ref_state)
-    ser_stability = getattr(espei.refdata, ref_state + "Stable")
+    refdata = _import_ref_state(ref_state)
+    ser_stability = _import_ref_state(ref_state + "Stable")
     aliases = extract_aliases(phase_models)
     phases = sorted({ph.upper() for ph in phase_models["phases"].keys()})
     elements = {el.upper() for el in phase_models["components"]}
@@ -135,8 +143,8 @@ def initialize_database(phase_models, ref_state, dbf=None, fallback_ref_state="S
         el_ser_data = _get_ser_data(element, ref_state, fallback_ref_state=fallback_ref_state)
         if len(el_ser_data) == 0:
             raise ValueError(_missing_reference_data_message(element, ref_state))
-        # Try to look up the alias that we are using in this fitting
-        el_ser_data["phase"] = aliases.get(el_ser_data["phase"], el_ser_data["phase"])
+        # Copy so the alias that we are using in this fitting does not change the reference data
+        el_ser_data = {**el_ser_data, "phase": aliases.get(el_ser_data["phase"], el_ser_data["phase"])}
         # Don't warn if the element is a species with no atoms because per-atom
         # formation energies are not possible (e.g. VA (VACUUM) or /- (ELECTRON_GAS))
         if el_ser_data["phase"] not in phases and v.Species(element).number_of_atoms != 0:

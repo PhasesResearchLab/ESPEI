@@ -1,0 +1,130 @@
+---
+title: "Custom unary reference states"
+aliases:
+  - ../custom_unary_data.html
+---
+
+Unary reference state data provides three pieces of information about
+pure elements to ESPEI:
+
+1.  Standard element reference (SER) data, giving the stable phase, atomic
+    mass, $H298$ and $S298$ of each element
+2.  Gibbs energy of each element in its SER phase
+3.  Lattice stabilities, the Gibbs energy of each element in other phases,
+    often relative to the SER phase
+
+ESPEI includes the SGTE91 reference state [@dinsdale1991] and SR2016,
+which has only Cu and Mg [@bocklund2019]. Custom reference states are
+useful for:
+
+-   Testing new unary descriptions in an assessment
+-   Elements that SGTE91 does not include: H, He, F, Ne, Cl, Ar, Br, Kr,
+    I, Xe, Pm, Po, At, Rn, Fr, Ra and Ac
+-   Systems with fictitious components, like a pseudo-binary
+
+## Using a custom reference state
+
+A custom reference state is a Python module that defines dictionaries
+named after the reference state, `<NAME>`:
+
+-   `<NAME>Stable` maps each element to the Gibbs energy of its SER phase
+-   `<NAME>` maps `(element, phase)` pairs to lattice stabilities
+-   `<NAME>SER` (optional) maps each element to its SER data. Elements
+    that are not in `<NAME>SER` use the SGTE91 SER data.
+
+Give ESPEI the fully qualified import path of the reference state,
+`<module>.<NAME>`, as the `ref_state`. The module can be a Python file in
+the directory you run ESPEI from, or a module in any installed package,
+e.g. `ref_state: my_package.my_module.<NAME>`. To check that ESPEI can find
+it, start Python in the same directory and import it, e.g.
+`from custom_refstate import Bocklund2019`.
+
+## Example: Cu with SGTE91
+
+**To run this example, download the files from
+[GitHub](https://github.com/phasesresearchlab/espei/tree/master/docs/how-to/custom-unary-data)**.
+
+This reference state, `Bocklund2019`, combines the Cu description from
+[@bocklund2019], modeled down to 0 K by segmented regression
+[@roslyakova2016], with SGTE91 for all other elements. The same Cu
+description is part of SR2016, but SR2016 can't be used with elements other
+than Cu and Mg.
+
+``` {.python filename="custom_refstate.py"}
+{{< include custom_refstate.py >}}
+```
+
+Some things to note:
+
+-   Gibbs energies are symengine expressions of pycalphad state variables
+    (e.g. `T` and `P`) and symbols. Any expression that pycalphad `Model`
+    supports can be used, but the TDB files ESPEI writes from them may not
+    be compatible with commercial software.
+-   The symbol for the Gibbs energy of an element in its SER phase,
+    `GHSER<EL>`, always uses a two-letter element name, e.g. `GHSERCU` for
+    Cu and `GHSERCC` for C. This prevents clashes like `GHSERC` (C) being an
+    abbreviation of `GHSERCA` (Ca) in commercial software.
+
+We'll generate parameters for Cu-Mg with this reference state. The phase
+models are:
+
+``` {.JSON filename="phase_models.json"}
+{{< include phase_models.json >}}
+```
+
+and the `input-data` directory has one dataset, the DFT enthalpy of formation
+of CuMg~2~ from [@zhou2007].
+
+::: {.panel-tabset}
+## Python
+
+``` {python}
+import json
+from espei import generate_parameters
+from espei.datasets import load_datasets, recursive_glob
+
+with open("phase_models.json") as fp:
+    phase_models = json.load(fp)
+datasets = load_datasets(recursive_glob("input-data"))
+dbf = generate_parameters(phase_models, datasets, "custom_refstate.Bocklund2019", "linear")
+```
+
+## Shell
+
+``` {.YAML filename="generate_parameters.yaml"}
+{{< include generate_parameters.yaml >}}
+```
+
+Run ESPEI from the directory with `custom_refstate.py`:
+
+``` {.bash}
+espei --in generate_parameters.yaml
+```
+:::
+
+The generated database (`Cu-Mg.tdb` from the shell) has `GHSERCU` and the
+Cu lattice stabilities from `custom_refstate.py`, and Mg from SGTE91. The
+Gibbs energy of CuMg~2~ is fit relative to them:
+
+``` {python}
+print(dbf.to_string(fmt="tdb"))
+```
+
+The Cu description starts at 0.01 K, while SGTE91 is only valid above
+298.15 K:
+
+``` {python}
+#| code-fold: true
+#| warning: false
+import matplotlib.pyplot as plt
+from pycalphad import calculate
+
+dbf_sgte91 = generate_parameters(phase_models, datasets, "SGTE91", "linear")
+fig, ax = plt.subplots()
+for db, label, T_min in [(dbf, "Bocklund2019", 1), (dbf_sgte91, "SGTE91", 298.15)]:
+    res = calculate(db, ["CU"], "FCC_A1", N=1, P=101325, T=(T_min, 1357, 1), output="CPM")
+    ax.plot(res.T, res.CPM.squeeze(), label=label)
+ax.set(xlabel="Temperature (K)", ylabel="Heat capacity (J/mol-K)", title="FCC_A1 Cu")
+ax.legend()
+fig.show()
+```

@@ -48,7 +48,7 @@ generate_parameters:
       type: string
       required: True
       regex: 'linear'
-    ref_state:
+    ref_state:  # name in espei.refdata (e.g. SGTE91) or fully qualified import path
       type: string
       required: True
     ridge_alpha:  # ridge regression hyperparameter

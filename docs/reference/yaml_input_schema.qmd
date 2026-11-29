@@ -250,13 +250,13 @@ default
 
 options
 
-:   SGTE91 \| SR2016
+:   SGTE91 \| SR2016 \| `<module>.<NAME>`
 
 The reference state to use for the pure elements and lattice
-stabilities. Currently only [SGTE91]{.title-ref} and
-[SR2016]{.title-ref} (for certain elements) is supported.
-
-There are plans to extend to support custom reference states.
+stabilities. `SGTE91` and `SR2016` (Cu and Mg only) are built in. Custom
+reference states are given by their fully qualified import path, e.g.
+`custom_refstate.Bocklund2019`. See
+[Custom unary reference states](../how-to/custom-unary-data/index.qmd).
 
 ### ridge_alpha
 
