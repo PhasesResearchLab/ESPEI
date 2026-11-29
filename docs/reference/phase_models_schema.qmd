@@ -5,10 +5,10 @@ title: "Phase Models Schema"
 {{< include _json_callout.qmd >}}
 
 The JSON file for describing Calphad phases is conceptually similar to a
-setup file in Thermo-Calc\'s PARROT module. At the top of the file there
-is the `refdata` key that describes which reference state you would like
-to choose. Currently the reference states are strings referring to
-dictionaries in `pycalphad.refdata` only `"SGTE91"` is implemented.
+setup file in Thermo-Calc\'s PARROT module. The reference state for the
+pure elements is not part of the phase models. It is chosen by
+[`ref_state`](yaml_input_schema.qmd#input_yaml_generate_ref_state) when
+generating parameters.
 
 Each phase is described with the phase name as they key in the
 dictionary of phases. The details of that phase is a dictionary of
@@ -43,7 +43,6 @@ and `FCC_L10` can both have `FCC_A1` as an alias.
 
 ``` JSON
 {
-  "refdata": "SGTE91",
   "components": ["AL", "NI", "VA"],
   "phases": {
       "LIQUID" : {

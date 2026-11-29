@@ -29,7 +29,6 @@ from symengine import Symbol
 import tinydb
 from pycalphad import Database, variables as v
 
-import espei.refdata
 from espei.database_utils import initialize_database, _param_present_in_database
 from espei.parameter_selection.model_building import build_redlich_kister_candidate_models
 from espei.parameter_selection.selection import select_model
@@ -394,7 +393,8 @@ def generate_parameters(phase_models, datasets, ref_state, excess_model, ridge_a
     datasets : PickleableTinyDB
         database of single- and multi-phase to fit.
     ref_state : str
-        String of the reference data to use, e.g. 'SGTE91' or 'SR2016'
+        Name of a reference state in espei.refdata, e.g. 'SGTE91' or 'SR2016', or the
+        fully qualified import path of a custom reference state, e.g. 'my_module.MyRefState'
     excess_model : str
         String of the type of excess model to fit to, e.g. 'linear'
     ridge_alpha : float
@@ -416,7 +416,6 @@ def generate_parameters(phase_models, datasets, ref_state, excess_model, ridge_a
     # Set NumPy print options so logged arrays print on one line. Reset at the end.
     np.set_printoptions(linewidth=sys.maxsize)
     _log.info('Generating parameters.')
-    _log.trace('Found the following user reference states: %s', espei.refdata.INSERTED_USER_REFERENCE_STATES)
     # Lattice stabilities are the endmember Gibbs energies of the pure elements, which are only needed to fit Gibbs energies
     fits_gibbs_energy = any(step.parameter_name == "G" for step in fitting_description.fitting_steps)
     dbf = initialize_database(phase_models, ref_state, dbf, lattice_stabilities=fits_gibbs_energy)
