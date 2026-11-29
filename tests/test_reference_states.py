@@ -171,3 +171,33 @@ def test_formation_data_are_relative_to_ghser_functions_without_ser_phases(datas
     with pytest.warns(UserWarning, match="GHSER"):
         dbf = generate_parameters(phase_models, datasets_db, "SGTE91", "linear")
     assert dbf.symbols["VV0000"] == 3 * -27000.0
+
+
+def test_formation_data_are_relative_to_the_most_stable_ser_endmember(datasets_db):
+    """_FORM data of O and O3 gas are relative to 1/2 O2 gas, the most stable endmember of pure O in its SER phase, which must have a Gibbs energy"""
+    # HM_FORM and SM_FORM per mole of atoms, CODATA O(g) and NIST O3(g), relative to S(O2)/2 = 102.576 J/mol/K
+    data = {"O": (249180.0, 161.059 - 102.576), "O3": (142670.0 / 3, 238.92 / 3 - 102.576)}
+    for species, values in data.items():
+        for output, value in zip(("HM_FORM", "SM_FORM"), values):
+            datasets_db.insert({
+                "components": ["O"], "phases": ["GAS"], "output": output, "reference": "CODATA and NIST",
+                "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_configurations": [[[species]]]},
+                "conditions": {"P": 101325, "T": 298.15}, "values": [[[value]]],
+            })
+    phase_models = {"components": ["O"], "species": {"O2": {"constituents": {"O": 2}}, "O3": {"constituents": {"O": 3}}},
+                    "phases": {"GAS": {"sublattice_model": [["O", "O2", "O3"]], "sublattice_site_ratios": [1]}}}
+    dbf = generate_parameters(phase_models, datasets_db, "SGTE91", "linear")
+
+    def per_atom(species, prop):
+        value, atoms = _per_formula_unit(dbf, ["O"], "GAS", prop, {(species, 0): 1.0}, 298.15)
+        return value / atoms
+    for species, (hm, sm) in data.items():
+        for prop, value in (("HM", hm), ("SM", sm)):
+            assert np.isclose(per_atom(species, prop) - per_atom("O2", prop), value, rtol=1e-5)
+    residuals, _ = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    assert len(residuals) == 4
+    assert np.allclose(residuals, 0.0, atol=0.5)
+
+    phase_models["phases"]["GAS"]["sublattice_model"] = [["O", "O3"]]
+    with pytest.raises(ValueError, match="no Gibbs energy parameter for pure O"):
+        generate_parameters(phase_models, datasets_db, "SGTE91", "linear")
