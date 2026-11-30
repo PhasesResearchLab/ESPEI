@@ -49,7 +49,15 @@ heat capacity for BCC_B2.
     > [phase models](phase_models_schema.qmd#species) or the input database.
 
 -   The `conditions` describe temperatures (`T`) and pressures (`P`) as
-    either scalars or one-dimensional lists.
+    either scalars or one-dimensional lists. Temperatures must be greater
+    than 0 K because Gibbs energy models cannot be evaluated at 0 K. Leave
+    out the 0 K row of tabulated data, and give 0 K energies from DFT
+    calculations at the temperature they are used for, usually 298.15 K.
+    Data below the temperature range of the unary data (298.15 K for most
+    elements in SGTE91) are fit with the unary Gibbs energies that
+    pycalphad extrapolates. A
+    [custom unary reference state](../how-to/custom-unary-data/index.qmd)
+    can describe the pure elements at low temperatures.
 
 -   The type of quantity is expressed using the `output` key. This can
     in principle be any thermodynamic quantity, but currently only
@@ -70,8 +78,8 @@ heat capacity for BCC_B2.
     for a specific condition of pressure, temperature, and sublattice
     configurations from outside to inside. Alternatively, the size of
     the array must be `(len(P), len(T), len(subl_config))`. In the
-    example below, the shape of the `values` array is (1, 12, 1) as
-    there is one pressure scalar, one sublattice configuration, and 12
+    example below, the shape of the `values` array is (1, 11, 1) as
+    there is one pressure scalar, one sublattice configuration, and 11
     temperatures.
 
 -   The optional `excluded_model_contributions` key lists contributions
@@ -96,12 +104,11 @@ heat capacity for BCC_B2.
   },
   "conditions": {
       "P": 101325,
-      "T": [  0,  10,  20,  30,  40,  50,  60,  70,  80,  90, 100, 110]
+      "T": [ 10,  20,  30,  40,  50,  60,  70,  80,  90, 100, 110]
   },
   "excluded_model_contributions": ["idmix", "mag"],
   "output": "CPM_FORM",
-  "values":   [[[ 0      ],
-                [-0.0173 ],
+  "values":   [[[-0.0173 ],
                 [-0.01205],
                 [ 0.12915],
                 [ 0.24355],

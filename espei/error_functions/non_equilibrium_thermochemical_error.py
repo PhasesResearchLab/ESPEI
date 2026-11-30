@@ -18,7 +18,7 @@ from pycalphad.core.utils import unpack_species, filter_phases
 
 
 from espei.datasets import Dataset
-from espei.core_utils import ravel_conditions, get_prop_data, filter_temperatures, select_configurations
+from espei.core_utils import ravel_conditions, get_prop_data, select_configurations
 from espei.parameter_selection.redlich_kister import calc_interaction_product
 from espei.phase_models import PhaseModelSpecification
 from espei.reference_states import _set_referenced_property
@@ -256,7 +256,6 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
                 exc_search = exc_search & where('solver').exists()
                 curr_data = get_prop_data(comps, phase_name, prop, datasets, additional_query=exc_search)
                 curr_data = filter_sublattice_configurations(curr_data, constituents)
-                curr_data = filter_temperatures(curr_data)
                 calculate_dict = get_prop_samples(curr_data, constituents)
                 model_cls = model.get(phase_name, Model)
                 mod = model_cls(dbf, comps, phase_name, parameters=symbols_to_fit)

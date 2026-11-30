@@ -15,7 +15,7 @@ from pycalphad.plot.eqplot import eqplot, _map_coord_to_variable, unpack_conditi
 
 from espei.error_functions.non_equilibrium_thermochemical_error import get_prop_samples
 from espei.utils import bib_marker_map
-from espei.core_utils import get_prop_data, filter_configurations, filter_temperatures, symmetry_filter, ravel_zpf_values
+from espei.core_utils import get_prop_data, filter_configurations, symmetry_filter, ravel_zpf_values
 from espei.reference_states import _set_referenced_property
 from espei.sublattice_tools import canonicalize, recursive_tuplify, endmembers_from_interaction
 from espei.utils import build_sitefractions
@@ -377,7 +377,6 @@ def plot_interaction(dbf, comps, phase_name, configuration, output, datasets=Non
         solver_qry = (tinydb.where('solver').test(symmetry_filter, configuration, recursive_tuplify(symmetry) if symmetry else symmetry))
         desired_data = get_prop_data(comps, phase_name, desired_props, datasets, additional_query=solver_qry)
         desired_data = filter_configurations(desired_data, configuration, symmetry)
-        desired_data = filter_temperatures(desired_data)
     else:
         desired_data = []
 
@@ -475,7 +474,6 @@ def plot_endmember(dbf, comps, phase_name, configuration, output, datasets=None,
         solver_qry = (tinydb.where('solver').test(symmetry_filter, configuration, recursive_tuplify(symmetry) if symmetry else symmetry))
         desired_data = get_prop_data(comps, phase_name, output, datasets, additional_query=solver_qry)
         desired_data = filter_configurations(desired_data, configuration, symmetry)
-        desired_data = filter_temperatures(desired_data)
     else:
         desired_data = []
 

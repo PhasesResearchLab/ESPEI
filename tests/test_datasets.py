@@ -21,11 +21,10 @@ dataset_single_valid = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -49,7 +48,7 @@ dataset_single_misaligned = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0]
+        "T": [10]
     },
     "output": "CPM_FORM",
     "values": [[[0],
@@ -111,11 +110,10 @@ dataset_single_incorrect_components_underspecified = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -139,11 +137,10 @@ dataset_single_incorrect_components_overspecified = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -239,11 +236,10 @@ dataset_single_malformed_site_occupancies = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -267,11 +263,10 @@ dataset_single_malformed_site_ratios = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -310,11 +305,10 @@ dataset_single_unsorted_interaction = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+        "T": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
     },
     "output": "CPM_FORM",
-    "values": [[[0],
-                [-0.0173],
+    "values": [[[-0.0173],
                 [-0.01205],
                 [0.12915],
                 [0.24355],
@@ -345,7 +339,7 @@ dataset_mismatched_configs_occupancies = {
     },
     "conditions": {
         "P": 101325,
-        "T": [0, 10]
+        "T": [10, 20]
     },
     "output": "CPM_FORM",
     "values": [[[0, 1], [-0.0173, -1.0173]]]
@@ -660,6 +654,8 @@ def test_valid_datasets(dataset):
 
 @pytest.mark.parametrize("dataset, location, rule", [
     pytest.param({**HM_MIX_LIQUID, "conditions": {"T": 1100.0, "X_MG": [0.2, 0.4]}}, "", "conditions must include T and P", id="missing pressure"),
+    pytest.param({**HM_FORM_CUMG2_LISTS, "conditions": {"P": 101325.0, "T": 0.0}}, "", "T must be greater than 0 K", id="fixed configuration data at 0 K"),
+    pytest.param({**ZPF_C15_LIQUID, "conditions": {"P": 101325.0, "T": 0.0}}, "", "T must be greater than 0 K", id="ZPF at 0 K"),
     pytest.param({**HM_FORM_CUMG2, "phases": ["CUMG2", "LAVES_C15"]}, "phases", "", id="fixed configuration data of two phases"),
     pytest.param({**HM_FORM_CUMG2, "solver": {"mode": "manual", "sublattice_site_ratios": [1.0, 2.0]}}, "solver.sublattice_configurations", "", id="missing sublattice configurations"),
     pytest.param({**HM_FORM_CUMG2, "tags": "dft"}, "tags", "", id="tags not a list"),

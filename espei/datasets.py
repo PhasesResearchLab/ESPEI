@@ -55,6 +55,8 @@ class Dataset(_Model):
     def _check_conditions_and_components(self, info: ValidationInfo) -> Self:
         if missing := {"T", "P"} - self.conditions.keys():
             raise ValueError(f"conditions must include T and P, missing {sorted(missing)}")
+        if np.any(np.asarray(self.conditions["T"]) <= 0):
+            raise ValueError(f"T must be greater than 0 K because Gibbs energy models cannot be evaluated at 0 K, got {self.conditions['T']}")
         species = (info.context or {}).get("species")
         if species and (species_components := sorted(c for c in self.components if c in species and species[c].constituents != {c: 1})):
             raise ValueError(f"components must be elements, but {species_components} are species")
