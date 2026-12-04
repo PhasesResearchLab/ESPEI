@@ -20,6 +20,7 @@
 - Fix phase aliases of reference phases changing the built-in SER data used by later runs ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
 - Fix all optimizers to take `phase_models`, e.g. `SciPyOptimizer(dbf, phase_models=phase_models)` ([\@bocklund](https://github.com/bocklund) - [issue 317](https://github.com/phasesresearchlab/espei/issues/317))
 - Phase models raise an error when `sublattice_model` and `sublattice_site_ratios` have different numbers of sublattices ([\@bocklund](https://github.com/bocklund) - [issue 314](https://github.com/phasesresearchlab/espei/issues/314))
+- Fix fixed configuration data below 298.15 K being ignored in parameter selection, MCMC and plotting. Datasets with temperatures of 0 K or below now raise an error, and `espei.core_utils.filter_temperatures` is removed ([\@bocklund](https://github.com/bocklund) - [issue 318](https://github.com/phasesresearchlab/espei/issues/318))
 
 ### Deprecations
 

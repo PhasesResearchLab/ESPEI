@@ -194,9 +194,9 @@ def test_plot_interaction_on_several_sublattices_plots_the_disordered_configurat
 
 
 def test_plot_interaction_plots_data_at_several_temperatures(datasets_db):
-    """plot_interaction plots the data of every temperature."""
+    """plot_interaction plots the data of every temperature, also below 298.15 K (gh-64)."""
     # Enthalpy of L0(FCC_A1, CU,MG:VA) = -22279.28 + 5.868*T (pycalphad's cumg.tdb)
-    datasets_db.insert({"components": ["CU", "MG", "VA"], "phases": ["FCC_A1"], "output": "HM_MIX", "conditions": {"P": 101325, "T": [300, 600]},
+    datasets_db.insert({"components": ["CU", "MG", "VA"], "phases": ["FCC_A1"], "output": "HM_MIX", "conditions": {"P": 101325, "T": [200, 600]},
                         "solver": {"sublattice_site_ratios": [1, 1], "sublattice_configurations": [[["CU", "MG"], ["VA"]]] * 2, "sublattice_occupancies": [[[0.9, 0.1], [1.0]], [[0.75, 0.25], [1.0]]]},
                         "values": [[[-2005.14, -4177.37]] * 2]})
     fig, ax = plt.subplots()

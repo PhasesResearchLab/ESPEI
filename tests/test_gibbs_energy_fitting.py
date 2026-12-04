@@ -54,6 +54,16 @@ def test_temperature_dependent_enthalpies_fit_the_heat_capacity(datasets_db):
         assert np.isclose(_value(_property(fitted, "CPM"), T), _value(_property(CU2MG_FORMATION, "CPM"), T), atol=0.01)
 
 
+def test_absolute_heat_capacities_below_298_K_are_fit(datasets_db):
+    """Absolute CPM data below 298.15 K are fit relative to the GHSER functions, which pycalphad extrapolates (gh-64)"""
+    temperatures = list(range(50, 300, 25))
+    gibbs_energy = sum(c*f for c, f in zip(G_CU2MG, FEATURES)) / 3
+    datasets_db.insert({**_cu2mg_dataset("CPM", temperatures), "output": "CPM", "values": [[[_value(_property(gibbs_energy, "CPM"), T)] for T in temperatures]]})
+    fitted = _fitted_formation(generate_parameters(CU2MG_PHASE_MODELS, datasets_db, 'SGTE91', 'linear'))
+    for T in temperatures:
+        assert np.isclose(_value(_property(fitted, "CPM"), T), _value(_property(CU2MG_FORMATION, "CPM"), T), atol=0.01)
+
+
 def test_decoupled_data_fit_the_same_parameters_as_sequential_steps(datasets_db):
     """CPM data at many temperatures with HM and SM data at 298.15 K fit the same parameters as fitting CPM, then SM, then HM"""
     datasets_db.insert(_cu2mg_dataset("CPM", TEMPERATURES))

@@ -9,17 +9,12 @@ from espei.datasets import Dataset
 from espei.sublattice_tools import canonical_order, canonicalize
 
 
-def _select_values(data: Dataset, index) -> None:
-    """Keep the values at an index, e.g. np.s_[..., selected_configurations], and the weights of those values."""
-    values = np.asarray(data['values'], dtype=np.float64)
-    data['values'] = values[index]
-    data['weight'] = np.broadcast_to(data.get('weight', 1.0), values.shape)[index]  # weights broadcast to the values, e.g. one for each configuration
-
-
 def select_configurations(data: Dataset, selected) -> None:
     """Keep the values, weights, sublattice configurations and occupancies of the selected configurations of a fixed configuration dataset."""
     selected = np.asarray(selected, dtype=np.bool_)
-    _select_values(data, np.s_[..., selected])
+    values = np.asarray(data['values'], dtype=np.float64)
+    data['values'] = values[..., selected]
+    data['weight'] = np.broadcast_to(data.get('weight', 1.0), values.shape)[..., selected]  # weights broadcast to the values, e.g. one for each configuration
     for key in ('sublattice_configurations', 'sublattice_occupancies'):
         data['solver'][key] = [x for x, keep in zip(data['solver'][key], selected) if keep]
 
@@ -53,33 +48,6 @@ def filter_configurations(desired_data: List[Dataset], configuration, symmetry) 
         for key in ('sublattice_configurations', 'sublattice_occupancies'):
             solver[key] = [tuple(sublattices[i] for i in order) for sublattices, order in zip(solver[key], orders)]
         select_configurations(data, [config == canonical_config for config in solver['sublattice_configurations']])
-    return desired_data
-
-
-def filter_temperatures(desired_data: List[Dataset]) -> List[Dataset]:
-    """
-    Return non-equilibrium thermochemical datasets with temperatures below 298.15 K removed.
-
-    The currently provided unary reference data from ESPEI use the SGTE unary data that
-    are defined as piecewise in temperature with a lower limit of 298.15 K for most
-    elements. Since pycalphad does not extrapolate outside of piecewise temperature
-    limits, this filter prevents fitting data to regions of temperature space where
-    the energy is zero.
-
-    Parameters
-    ----------
-    desired_data : List[Dataset]
-        List of non-equilibrium thermochemical datasets
-
-    Returns
-    -------
-    List[Dataset]
-
-    """
-    for data in desired_data:
-        temp_filter = np.atleast_1d(data['conditions']['T']) >= 298.15
-        data['conditions']['T'] = np.atleast_1d(data['conditions']['T'])[temp_filter]
-        _select_values(data, np.s_[..., temp_filter, :])
     return desired_data
 
 

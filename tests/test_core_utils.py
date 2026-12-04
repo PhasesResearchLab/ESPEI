@@ -1,7 +1,7 @@
 import numpy as np
 import tinydb
 
-from espei.core_utils import get_prop_data, filter_configurations, filter_temperatures, symmetry_filter, ravel_zpf_values
+from espei.core_utils import get_prop_data, filter_configurations, symmetry_filter, ravel_zpf_values
 from espei.sublattice_tools import recursive_tuplify
 from espei.utils import MemoryStorage
 from espei.error_functions.non_equilibrium_thermochemical_error import get_prop_samples
@@ -40,7 +40,6 @@ def test_get_data_for_a_minimal_example(datasets_db):
     solver_qry = (tinydb.where('solver').test(symmetry_filter, configuration, recursive_tuplify(symmetry) if symmetry else symmetry))
     desired_data = get_prop_data(comps, phase_name, desired_props, datasets_db, additional_query=solver_qry)
     desired_data = filter_configurations(desired_data, configuration, symmetry)
-    desired_data = filter_temperatures(desired_data)
 
     assert len(desired_data) == 1
     desired_data = desired_data[0]

@@ -122,6 +122,17 @@ def test_fixed_configuration_residual_function_duplicate_excluded_model_contribu
     assert np.isclose(likelihood, -14.28729, rtol=1e-6)
 
 
+def test_fixed_configuration_residual_of_data_below_298_K(datasets_db):
+    """Data below 298.15 K have residuals (gh-64)"""
+    # Formation enthalpy of CuMg2 per mole of atoms (King1964 in ESPEI-datasets), given at two temperatures
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["CUMG2"], "output": "HM_FORM", "conditions": {"P": 101325, "T": [100, 298.15]},
+                        "solver": {"sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]}, "values": [[[-9539.5], [-9539.5]]]})
+    residual_func = FixedConfigurationPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
+    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    # the formation enthalpy of CUMG2 in the database, VV0000 per formula unit, does not depend on temperature
+    assert residuals == pytest.approx([-32429.6/3 + 9539.5] * 2)
+
+
 def test_fixed_configuration_residual_with_internal_degrees_of_freedom(datasets_db):
     """Unstable endmembers in phases that have internal degrees of freedom should retain fixed internal DOF"""
     dbf = Database(CU_MG_TDB)

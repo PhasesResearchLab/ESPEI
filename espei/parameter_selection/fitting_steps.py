@@ -6,7 +6,7 @@ import numpy as np
 import symengine
 from tinydb import where
 from pycalphad import Model, variables as v
-from espei.core_utils import get_prop_data, filter_configurations, filter_temperatures, symmetry_filter
+from espei.core_utils import get_prop_data, filter_configurations, symmetry_filter
 from espei.error_functions.non_equilibrium_thermochemical_error import PROPERTY_STD_DEVIATION, get_prop_samples, get_sample_condition_dicts
 from espei.parameter_selection.model_building import make_successive, build_feature_matrix
 from espei.reference_states import _split_property_reference, _reference_property
@@ -34,7 +34,7 @@ def _data_site_fractions(phase_name: str, data: [Dataset]) -> List[Dict[v.SiteFr
     """Site fractions of each data point of the datasets, in the order of their ravelled values."""
     site_fractions = []
     for ds in data:
-        for _ in ds['conditions']['T']:
+        for _ in np.atleast_1d(ds['conditions']['T']):
             site_fractions.extend(build_sitefractions(phase_name, ds['solver']['sublattice_configurations'], ds['solver']['sublattice_occupancies']))
     return site_fractions
 
@@ -131,7 +131,6 @@ class FittingStep():
             return []
         desired_data = get_prop_data(comps, phase_name, desired_props, datasets, additional_query=solver_qry)
         desired_data = filter_configurations(desired_data, configuration, symmetry)
-        desired_data = filter_temperatures(desired_data)
         _log.trace('%s: datasets found: %s', desired_props, len(desired_data))
         return desired_data
 

@@ -5,7 +5,6 @@ Automated Parameter Selection
 End-members
 
 Note: All magnetic parameters from literature for now.
-Note: No fitting below 298 K (so neglect third law issues for now).
 
 For each step, add one parameter at a time and compute AICc with max likelihood.
 
