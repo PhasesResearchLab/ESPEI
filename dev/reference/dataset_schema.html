@@ -104,9 +104,9 @@ div.csl-indent {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a6eb0e7c36c29d26bda086c6bca192a7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-536c7a7dc65ffc696abf70127197e462.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a6eb0e7c36c29d26bda086c6bca192a7.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-50eb5b89b0de81519140945548e2bba6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-9ef3596d68ad184ad9451ff8578f3cee.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-50eb5b89b0de81519140945548e2bba6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -330,7 +330,7 @@ div.csl-indent {
       <img src="../_static/ESPEI-logo-withtext.png" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.9.2.dev31+g068b07d23</a> 
+      <a href="../">ESPEI v0.9.2.dev32+g85c14b7f3</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -410,14 +410,14 @@ div.csl-indent {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../how-to/recipes/plot-thermochemical-data/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Plot Thermochemical Data</span></a>
+  <a href="../how-to/recipes/plot-phase-diagram-data/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Plot phase diagram data</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../how-to/recipes/plot-phase-diagram-data/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Plot phase diagram data</span></a>
+  <a href="../how-to/recipes/plot-thermochemical-data/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Plot Thermochemical Data</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -861,7 +861,7 @@ div.csl-indent {
 <li><code>_MIX</code>: mixing quantities, relative to the endmembers of the phase weighted by their site fractions, e.g.&nbsp;<code>HM_MIX</code>.</li>
 <li>nothing: absolute quantities, e.g.&nbsp;<code>SM</code> for third law entropies. Absolute <code>HM</code> and <code>GM</code> are relative to the enthalpy of the pure elements in their SER phases at 298.15 K, as in the unary reference data. This requires the database to describe the SER phases fully, e.g.&nbsp;the magnetism of bcc Fe.</li>
 </ul></li>
-<li><p><code>values</code> is a 3-dimensional array where each value is the <code>output</code> for a specific condition of pressure, temperature, and sublattice configurations from outside to inside. Alternatively, the size of the array must be <code>(len(P), len(T), len(subl_config))</code>. In the example below, the shape of the <code>values</code> array is (1, 12, 1) as there is one pressure scalar, one sublattice configuration, and 12 temperatures.</p></li>
+<li><p><code>values</code> is a 3-dimensional array where each value is the <code>output</code> for a specific condition of pressure, temperature, and sublattice configurations from outside to inside. Alternatively, the size of the array must be <code>(len(P), len(T), len(subl_config))</code>. In the example below, the shape of the <code>values</code> array is (1, 11, 1) as there is one pressure scalar, one sublattice configuration, and 11 temperatures.</p></li>
 <li><p>The optional <code>excluded_model_contributions</code> key lists contributions of pycalphad's <code>Model</code> (e.g.&nbsp;<code>"idmix"</code> or <code>"mag"</code>) that the data do not include. They are removed from both the phase and its reference state in parameter selection and MCMC. For example, 0 K DFT formation energies do not include ideal mixing or (Calphad-type) magnetic model contributions, but formation energies from experiments do, so experimental data should not exclude them. See <a href="../reference/reference_states.html">Reference States</a>.</p></li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
@@ -876,23 +876,22 @@ div.csl-indent {
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"conditions"</span><span class="fu">:</span> <span class="fu">{</span></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"P"</span><span class="fu">:</span> <span class="dv">101325</span><span class="fu">,</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"T"</span><span class="fu">:</span> <span class="ot">[</span>  <span class="dv">0</span><span class="ot">,</span>  <span class="dv">10</span><span class="ot">,</span>  <span class="dv">20</span><span class="ot">,</span>  <span class="dv">30</span><span class="ot">,</span>  <span class="dv">40</span><span class="ot">,</span>  <span class="dv">50</span><span class="ot">,</span>  <span class="dv">60</span><span class="ot">,</span>  <span class="dv">70</span><span class="ot">,</span>  <span class="dv">80</span><span class="ot">,</span>  <span class="dv">90</span><span class="ot">,</span> <span class="dv">100</span><span class="ot">,</span> <span class="dv">110</span><span class="ot">]</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"T"</span><span class="fu">:</span> <span class="ot">[</span> <span class="dv">10</span><span class="ot">,</span>  <span class="dv">20</span><span class="ot">,</span>  <span class="dv">30</span><span class="ot">,</span>  <span class="dv">40</span><span class="ot">,</span>  <span class="dv">50</span><span class="ot">,</span>  <span class="dv">60</span><span class="ot">,</span>  <span class="dv">70</span><span class="ot">,</span>  <span class="dv">80</span><span class="ot">,</span>  <span class="dv">90</span><span class="ot">,</span> <span class="dv">100</span><span class="ot">,</span> <span class="dv">110</span><span class="ot">]</span></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"excluded_model_contributions"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"idmix"</span><span class="ot">,</span> <span class="st">"mag"</span><span class="ot">]</span><span class="fu">,</span></span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"output"</span><span class="fu">:</span> <span class="st">"CPM_FORM"</span><span class="fu">,</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"values"</span><span class="fu">:</span>   <span class="ot">[[[</span> <span class="dv">0</span>      <span class="ot">],</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.0173</span> <span class="ot">],</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.01205</span><span class="ot">],</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.12915</span><span class="ot">],</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.24355</span><span class="ot">],</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.13305</span><span class="ot">],</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.1617</span> <span class="ot">],</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.51625</span><span class="ot">],</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.841</span>  <span class="ot">],</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.0975</span> <span class="ot">],</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.28045</span><span class="ot">],</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.3997</span> <span class="ot">]]]</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"values"</span><span class="fu">:</span>   <span class="ot">[[[</span><span class="fl">-0.0173</span> <span class="ot">],</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.01205</span><span class="ot">],</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.12915</span><span class="ot">],</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.24355</span><span class="ot">],</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span> <span class="fl">0.13305</span><span class="ot">],</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.1617</span> <span class="ot">],</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.51625</span><span class="ot">],</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-0.841</span>  <span class="ot">],</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.0975</span> <span class="ot">],</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.28045</span><span class="ot">],</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>                <span class="ot">[</span><span class="fl">-1.3997</span> <span class="ot">]]]</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>In the second example below, there is formation enthalpy data for multiple sublattice configurations. All of the keys and values are conceptually similar. Here, instead of describing how the <code>output</code> quantity changes with temperature or pressure, we are instead only comparing <code>HM_FORM</code> values for different sublattice configurations. The key differences from the previous example are that there are 9 different sublattice configurations described by <code>sublattice_configurations</code> and <code>sublattice_occupancies</code>. Note that the <code>sublattice_configurations</code> and <code>sublattice_occupancies</code> should have exactly the same shape: each sublattice has a site fraction for each of its species. Sublattices without mixing have an occupancy of one, <code>[1]</code>. Giving it as <code>1</code>, as in older datasets, is deprecated. If the sublattice of a phase is <code>["AL", "NI", "VA"]</code>, it should only have two occupancies if only <code>["AL", "NI"]</code> are active in the sublattice configuration.</p>
 <p>The last difference to note is the shape of the <code>values</code> array. Here there is one pressure, one temperature, and 9 sublattice configurations to give a shape of (1, 1, 9).</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
