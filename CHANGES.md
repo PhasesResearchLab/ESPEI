@@ -20,13 +20,11 @@
 - Fix phase aliases of reference phases changing the built-in SER data used by later runs ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
 - Fix all optimizers to take `phase_models`, e.g. `SciPyOptimizer(dbf, phase_models=phase_models)` ([\@bocklund](https://github.com/bocklund) - [issue 317](https://github.com/phasesresearchlab/espei/issues/317))
 - Phase models raise an error when `sublattice_model` and `sublattice_site_ratios` have different numbers of sublattices ([\@bocklund](https://github.com/bocklund) - [issue 314](https://github.com/phasesresearchlab/espei/issues/314))
-- Fix fixed configuration data below 298.15 K being ignored by parameter selection, MCMC and plotting. They are fit with the unary Gibbs energies that pycalphad extrapolates below their temperature limits ([\@bocklund](https://github.com/bocklund) - [issue 64](https://github.com/phasesresearchlab/espei/issues/64))
-- Datasets raise an error for temperatures of 0 K or below, because Gibbs energy models cannot be evaluated at 0 K. These data were ignored in fixed configuration datasets and failed with unclear errors in other datasets ([\@bocklund](https://github.com/bocklund) - [issue 64](https://github.com/phasesresearchlab/espei/issues/64))
+- Fix fixed configuration data below 298.15 K being ignored in parameter selection, MCMC and plotting. Datasets with temperatures of 0 K or below now raise an error, and `espei.core_utils.filter_temperatures` is removed ([\@bocklund](https://github.com/bocklund) - [issue 318](https://github.com/phasesresearchlab/espei/issues/318))
 
 ### Deprecations
 
 - Remove the `espei.reference_states` entry point plugins. Use the import path instead, e.g. `ref_state: refstate.CustomRefstate2020` ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
-- Remove `espei.core_utils.filter_temperatures`, which removed data below 298.15 K ([\@bocklund](https://github.com/bocklund) - [issue 64](https://github.com/phasesresearchlab/espei/issues/64))
 - `espei.datasets.check_dataset` and `espei.datasets.clean_dataset` are deprecated and will be removed in ESPEI 0.11. Use `espei.datasets.validate_dataset` instead. `espei.datasets.recursive_map` is removed.
 - Sublattices of one species given as the species in fixed configuration datasets are deprecated. Give every sublattice as a list, e.g. `[["CU"], ["CU", "MG"]]` with occupancies `[[1.0], [0.25, 0.75]]` rather than `["CU", ["CU", "MG"]]` with `[1.0, [0.25, 0.75]]`. `espei --check-datasets` lists the datasets to update ([\@bocklund](https://github.com/bocklund) - [issue 308](https://github.com/phasesresearchlab/espei/issues/308))
 

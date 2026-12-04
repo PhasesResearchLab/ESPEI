@@ -49,15 +49,7 @@ heat capacity for BCC_B2.
     > [phase models](phase_models_schema.qmd#species) or the input database.
 
 -   The `conditions` describe temperatures (`T`) and pressures (`P`) as
-    either scalars or one-dimensional lists. Temperatures must be greater
-    than 0 K because Gibbs energy models cannot be evaluated at 0 K. Leave
-    out the 0 K row of tabulated data, and give 0 K energies from DFT
-    calculations at the temperature they are used for, usually 298.15 K.
-    Data below the temperature range of the unary data (298.15 K for most
-    elements in SGTE91) are fit with the unary Gibbs energies that
-    pycalphad extrapolates. A
-    [custom unary reference state](../how-to/custom-unary-data/index.qmd)
-    can describe the pure elements at low temperatures.
+    either scalars or one-dimensional lists.
 
 -   The type of quantity is expressed using the `output` key. This can
     in principle be any thermodynamic quantity, but currently only
