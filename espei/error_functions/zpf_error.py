@@ -242,8 +242,9 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
     names = list(parameters_dict.keys())
     current_phase = vertex.phase_name
     cond_dict = {**phase_region.potential_conds, **vertex.comp_conds}
-    str_statevar_dict = OrderedDict([(str(key),cond_dict[key]) for key in sorted(phase_region.potential_conds.keys(), key=str)])
     phase_record_factory = vertex.phase_record_factory
+    # The state variables that the functions of the phase records take, which need not be all the potential conditions (N)
+    str_statevar_dict = OrderedDict((str(key), cond_dict[key]) for key in phase_record_factory.state_variables)
     update_phase_record_parameters(phase_record_factory, parameters)
     # The driving force is x.MU - GM(phase), with the phase at a sampled point or its constrained minimum.
     # GM's derivatives at that configuration are those of GM itself, at the constrained minimum because it
