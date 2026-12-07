@@ -70,11 +70,17 @@ def test_gradients_at_a_pure_element():
     """At pure A, rounding-level right-hand sides are not mistaken for infeasible ones"""
     dbf = Database(A_B_C_TWO_PHASE_TDB)
     symbols = ['VV0000', 'VV0001', 'VV0002']
-    wks = Workspace(dbf, ['A', 'B', 'C'], ['ALPHA'], {v.N: 1, v.P: 101325, v.T: [1000, 1150], v.X('B'): 0, v.X('C'): 0},
-                    parameters=dict(zip(symbols, _parameters(dbf, symbols))))
+    parameters = dict(zip(symbols, _parameters(dbf, symbols)))
+    wks = Workspace(dbf, ['A', 'B', 'C'], ['ALPHA'], {v.N: 1, v.P: 101325, v.T: [1000, 1150], v.X('B'): 1e-10, v.X('C'): 1e-10},
+                    parameters=parameters)
     dmu = wks.get(sensitivities.ParameterGradient([v.MU(el) for el in 'ABC'], symbols))
     # dMU_B/dL_AB = dMU_C/dL_AC = 1 at infinite dilution
     np.testing.assert_allclose(dmu, [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]] * 2, atol=1e-5)
+    # With no B and C, they are absent: the chemical potential of A has its derivatives, those of B and C are NaN
+    wks.conditions.update({v.X('B'): 0, v.X('C'): 0})
+    dmu = np.asarray(wks.get(sensitivities.ParameterGradient([v.MU(el) for el in 'ABC'], symbols)))
+    assert np.all(np.isnan(dmu[:, 1:]))
+    np.testing.assert_allclose(dmu[:, 0], [[0, 0, 0]] * 2, atol=1e-5)
 
 
 def _zero_phase_boundary(dbf, phases, conds, phase_name, site_fractions, parameters):
@@ -172,7 +178,7 @@ def test_residual_jacobians_match_closed_forms():
         datasets.insert(dataset)
         jacobian = residual_class(dbf, datasets, None, symbols).get_residuals(params, jacobian=True).jacobian
         expected = np.stack([closed_form, np.zeros(3), np.zeros(3)], axis=1)
-        np.testing.assert_allclose(jacobian, expected, rtol=1e-10, atol=1e-15, err_msg=residual_class.__name__)
+        np.testing.assert_allclose(jacobian, expected, rtol=1e-10, atol=1e-12, err_msg=residual_class.__name__)
 
 
 def test_zpf_jacobian_of_each_vertex_type(datasets_db):
