@@ -18,7 +18,7 @@ from symengine import lambdify, oo, zoo
 from pycalphad import variables as v
 from pycalphad.codegen.sympydiff_utils import _get_lambidfy_options
 from pycalphad.core.cache import cacheit
-import pycalphad.core.constants as pycalphad_constants
+from pycalphad.core.conditions import condition_rows
 from pycalphad.core.minimizer import construct_equilibrium_system
 from pycalphad.core.solver import Solver
 from pycalphad.property_framework import as_property
@@ -32,9 +32,9 @@ _COMPSET_STATE_LENGTH = 15
 _E_MATRIX, _MASS_JAC, _C_STATEVARS, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 4, 6, 8, 9, 10, 12
 _SYSTEM_STATE_LENGTH = 15
 _PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 5, 11, 13, 14
-_SYSTEM_SPEC_LENGTH = 15
+_SYSTEM_SPEC_LENGTH = 16
 _AMOUNT_COEFFICIENTS, _MOLE_FRACTION_COEFFICIENTS, _FREE_CHEMICAL_POTENTIALS, _FREE_STATEVARS = 2, 5, 7, 8
-_FIXED_CHEMICAL_POTENTIALS, _FIXED_COMPSETS, _FIXED_CHEMICAL_POTENTIAL_COMBINATIONS = 9, 11, 12
+_FIXED_CHEMICAL_POTENTIALS, _FIXED_COMPSETS, _FIXED_CHEMICAL_POTENTIAL_COMBINATIONS, _ABSENT_ELEMENTS = 9, 11, 12, 15
 
 
 @cacheit
@@ -110,15 +110,11 @@ def _solver_state(compsets, cur_conds, chemical_potentials):
     spec_tuple, state_tuple = spec.__getstate__(), state.__getstate__()
     if len(spec_tuple) != _SYSTEM_SPEC_LENGTH or len(state_tuple) != _SYSTEM_STATE_LENGTH:
         raise RuntimeError('Unexpected SystemSpecification or SystemState layout')
-    # The chemical potential of an absent component is fixed too, but it is not a condition (pycalphad gh-279)
-    absent = np.asarray(chemical_potentials)[np.asarray(spec_tuple[_FIXED_CHEMICAL_POTENTIALS], dtype=int)] == _ABSENT_POTENTIAL
-    if not np.all(absent) or len(spec_tuple[_FIXED_CHEMICAL_POTENTIAL_COMBINATIONS]) > 0:
+    # The chemical potential of an absent element is fixed too, but it is not a condition (pycalphad gh-279)
+    if len(spec_tuple[_FIXED_CHEMICAL_POTENTIALS]) > len(spec_tuple[_ABSENT_ELEMENTS]) \
+            or len(spec_tuple[_FIXED_CHEMICAL_POTENTIAL_COMBINATIONS]) > 0:
         raise NotImplementedError('Parameter sensitivities need no chemical potential conditions')
     return spec, state, spec_tuple, state_tuple
-
-
-# The chemical potential of a component with no amount, which pycalphad fixes (None for a pycalphad without them)
-_ABSENT_POTENTIAL = getattr(pycalphad_constants, 'ABSENT_POTENTIAL', None)
 
 
 # Singular values of the equilibrium matrix below this, relative to the largest, are zero, as in its least-squares solves
@@ -284,7 +280,8 @@ class ParameterGradient:
                              for prop in self.props])
         gradients = response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
         # The chemical potential of an absent component is fixed, but it has the derivatives of its dilute limit
-        absent = {el for el, mu in zip(compsets[0].phase_record.nonvacant_elements, chemical_potentials) if mu == _ABSENT_POTENTIAL}
+        rows = condition_rows(cur_conds, compsets[0].phase_record, np.array(chemical_potentials, dtype=np.float64))
+        absent = {compsets[0].phase_record.nonvacant_elements[i] for i in rows.absent_element_indices}
         for i, prop in enumerate(self.props):
             if isinstance(prop, v.ChemicalPotential) and absent & set(prop.species.constituents):
                 gradients[i] = np.nan
