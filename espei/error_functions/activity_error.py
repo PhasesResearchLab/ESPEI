@@ -89,7 +89,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         # the subsystem of the system defining the data.
         data_comps = ds['components']
         data_phases = filter_phases(dbf, unpack_species(dbf, data_comps), candidate_phases=phases)
-        ref_conditions = {_map_coord_to_variable(coord): val for coord, val in ref['conditions'].items()}
+        ref_conditions = {v.N: 1, **{_map_coord_to_variable(coord): val for coord, val in ref['conditions'].items()}}
         wks_ref = Workspace(database=dbf, components=data_comps, phases=ref['phases'], conditions=ref_conditions, parameters=parameters)
 
         # calculate current chemical potentials
@@ -113,7 +113,7 @@ def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, 
         # assume now that the ravelled conditions all have the same size
         conditions_list = [{c: conditions[c][i] for c in conditions.keys()} for i in range(len(conditions[v.T]))]
         for conds in conditions_list:
-            wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions=conds, parameters=parameters)
+            wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions={v.N: 1, **conds}, parameters=parameters)
             dataset_computed_chempots.append(wks_sample.get(v.MU(acr_component)))
             dataset_weights.append(std_dev / data_weight / ds.get("weight", 1.0))
 
