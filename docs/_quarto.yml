@@ -118,6 +118,6 @@ format:
       - _static/version-switcher.html
     theme:
       light: cosmo
-      dark: solar  # TODO: would like to change to cosmo, requires https://github.com/quarto-dev/quarto-cli/issues/6741
+      dark: [solar, dark.scss]  # TODO: would like to change solar to cosmo, requires https://github.com/quarto-dev/quarto-cli/issues/6741
     css: styles.css
     toc: true
