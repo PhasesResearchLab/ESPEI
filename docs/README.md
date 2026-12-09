@@ -11,7 +11,6 @@ and deploying it.
 3. `uv run quartodoc build && uv run quarto preview` from this directory to generate the `reference/api` docs and preview the site
 
 ## TODO:
-- Update png logos to the versions with transparency (for dark mode)
 - Enable "tabbed" mode in the Cu-Mg tutorials for comparing command line vs. running interactively with Python code
 - API docs automation: make API docs more automated in terms of discovery. Using `__all__` and/or pointing to modules with things well documented should simplify.
 - Content to add:

@@ -1,0 +1,6 @@
+/*-- scss:rules --*/
+// Plots have white backgrounds. This file is added to the dark theme only, so it dims them in dark mode.
+.cell-output-display img {
+  filter: brightness(0.85);
+  border-radius: 0.25rem;
+}
