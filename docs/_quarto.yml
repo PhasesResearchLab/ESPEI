@@ -3,7 +3,7 @@ project:
   pre-render: _scripts/pre_render.py
 
 website:
-  favicon: _static/ESPEI-logo.png
+  favicon: _static/ESPEI-logo.svg
   # See https://quarto.org/docs/websites/website-navigation.html for details on setup
   title: "ESPEI"
   page-navigation: true
@@ -25,7 +25,9 @@ quartodoc:
   package: espei
   sidebar:
     file: _sidebar.yml
-    logo: "_static/ESPEI-logo-withtext.png"
+    logo:
+      light: _static/ESPEI-logo-withtext.svg
+      dark: _static/ESPEI-logo-withtext-dark.svg
     title: "ESPEI v{{< var version >}}"
     style: "floating"
     search: true
