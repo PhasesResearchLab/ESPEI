@@ -18,23 +18,23 @@ from symengine import lambdify, oo, zoo
 from pycalphad import variables as v
 from pycalphad.codegen.sympydiff_utils import _get_lambidfy_options
 from pycalphad.core.cache import cacheit
-from pycalphad.core.conditions import condition_rows
-from pycalphad.core.minimizer import construct_equilibrium_system
-from pycalphad.core.solver import Solver
+from pycalphad.core.condition_rows import condition_rows
+from pycalphad.core.equilibrium_system import construct_equilibrium_system, state_at_solution
 from pycalphad.property_framework import as_property
 from pycalphad.property_framework.computed_property import ModelComputedProperty
 from pycalphad.property_framework.types import JanssonDerivativeDeltas
 
 _log = logging.getLogger(__name__)
 
-# Positions in the __getstate__ tuples of pycalphad/core/minimizer.pyx
+# Positions in the __getstate__ tuples of pycalphad/core/compset_refinement.pyx (CompsetState) and
+# pycalphad/core/equilibrium_system.pyx (SystemState, SystemSpecification)
 _COMPSET_STATE_LENGTH = 15
 _E_MATRIX, _MASS_JAC, _C_STATEVARS, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 4, 6, 8, 9, 10, 12
-_SYSTEM_STATE_LENGTH = 15
-_PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 5, 11, 13, 14
-_SYSTEM_SPEC_LENGTH = 16
+_SYSTEM_STATE_LENGTH = 12
+_PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 5, 8, 10, 11
+_SYSTEM_SPEC_LENGTH = 17
 _AMOUNT_COEFFICIENTS, _MOLE_FRACTION_COEFFICIENTS, _FREE_CHEMICAL_POTENTIALS, _FREE_STATEVARS = 2, 5, 7, 8
-_FIXED_CHEMICAL_POTENTIALS, _FIXED_COMPSETS, _FIXED_CHEMICAL_POTENTIAL_COMBINATIONS, _ABSENT_ELEMENTS = 9, 11, 12, 15
+_FIXED_CHEMICAL_POTENTIALS, _FIXED_COMPSETS, _FIXED_CHEMICAL_POTENTIAL_COMBINATIONS, _ABSENT_ELEMENTS = 9, 12, 13, 16
 
 
 @cacheit
@@ -103,10 +103,7 @@ def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Seq
 
 def _solver_state(compsets, cur_conds, chemical_potentials):
     """SystemSpecification and recomputed SystemState of a converged point, and their checked __getstate__ tuples."""
-    spec = Solver().get_system_spec(compsets, cur_conds)
-    state = spec.get_new_state(compsets)
-    state.chemical_potentials[:] = chemical_potentials
-    state.recompute(spec)
+    spec, state = state_at_solution(compsets, cur_conds, chemical_potentials)
     spec_tuple, state_tuple = spec.__getstate__(), state.__getstate__()
     if len(spec_tuple) != _SYSTEM_SPEC_LENGTH or len(state_tuple) != _SYSTEM_STATE_LENGTH:
         raise RuntimeError('Unexpected SystemSpecification or SystemState layout')
@@ -280,7 +277,7 @@ class ParameterGradient:
                              for prop in self.props])
         gradients = response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
         # The chemical potential of an absent component is fixed, but it has the derivatives of its dilute limit
-        rows = condition_rows(cur_conds, compsets[0].phase_record, np.array(chemical_potentials, dtype=np.float64))
+        rows = condition_rows(cur_conds, compsets[0].phase_record)
         absent = {compsets[0].phase_record.nonvacant_elements[i] for i in rows.absent_element_indices}
         for i, prop in enumerate(self.props):
             if isinstance(prop, v.ChemicalPotential) and absent & set(prop.species.constituents):
