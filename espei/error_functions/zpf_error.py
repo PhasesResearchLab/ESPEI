@@ -220,7 +220,6 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
     current_phase = vertex.phase_name
     cond_dict = {**phase_region.potential_conds, **vertex.comp_conds}
     phase_record_factory = vertex.phase_record_factory
-    # The state variables that the functions of the phase records take, which need not be all the potential conditions (N)
     str_statevar_dict = OrderedDict((str(key), cond_dict[key]) for key in phase_record_factory.state_variables)
     update_phase_record_parameters(phase_record_factory, parameters)
     if vertex.has_missing_comp_cond:
