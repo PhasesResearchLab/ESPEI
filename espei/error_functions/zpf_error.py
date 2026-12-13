@@ -218,7 +218,9 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             gradient = [sensitivities.ParameterGradient(chempots, names)] if jacobian else []
             # one get computes the equilibrium's composition sets once for every property
             values = list(wks.get_dict(*chempots, sensitivities.DeterminedChemicalPotentials(), *gradient).values())
-            MU_values = values[:len(chempots)]
+            # An element absent from the vertex has the chemical potential -inf, which does not determine the chemical
+            # potential of the element in the phase region
+            MU_values = np.where(np.isneginf(values[:len(chempots)]), np.nan, values[:len(chempots)])
             if values[len(chempots)] == 0:
                 _log.trace("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has underdetermined chemical potentials and will not be considered in the target hyperplane", vertex.phase_name, vertex.comp_conds, phase_region.eq_str())
                 target_hyperplane_chempots.append(np.full_like(MU_values, np.nan))

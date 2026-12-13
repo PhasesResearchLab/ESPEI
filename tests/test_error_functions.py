@@ -808,6 +808,23 @@ def test_zpf_error_hyperplane_with_null_phases(datasets_db):
     assert np.allclose(flat_driving_forces, [0.0, -780.50836135], atol=1e-6)
 
 
+def test_zpf_target_hyperplane_ignores_an_element_absent_from_a_vertex(datasets_db):
+    """
+    A vertex without an element tells nothing of the chemical potential of that element, so the target hyperplane takes
+    it from the vertices that have it, and the driving forces are finite
+    """
+    datasets_db.insert({
+        "components": ["A", "B", "C"], "phases": ["ALPHA", "BETA"], "output": "ZPF",
+        "conditions": {"P": 101325, "T": [600]},
+        "values": [[["ALPHA", ["B", "C"], [0.3, 0.0]], ["BETA", ["B", "C"], [0.6, 0.1]]]],
+        "reference": "testing",
+    })
+    dbf = Database(A_B_C_TWO_PHASE_TDB)
+    zpf_data = get_zpf_data(dbf, ["A", "B", "C"], ["ALPHA", "BETA"], datasets_db, {})
+    driving_forces, weights = calculate_zpf_driving_forces(zpf_data)
+    assert np.all(np.isfinite(np.asarray(driving_forces).flatten()))
+
+
 @pytest.mark.parametrize('output', ['SM_MIX', 'SM_FORM'])
 def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db, output):
     """Excluded model contributions are removed from _FORM properties, not only from their reference states"""
