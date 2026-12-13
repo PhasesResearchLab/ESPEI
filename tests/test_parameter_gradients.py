@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 from pycalphad import Database, Workspace, variables as v
 from pycalphad.core.composition_set import CompositionSet
-from pycalphad.core.solver import Solver
+from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.minimizer import local_equilibrium
 from pycalphad.property_framework import IsolatedPhase
 
 from espei import _parameter_sensitivities as sensitivities
@@ -91,7 +92,7 @@ def _zero_phase_boundary(dbf, phases, conds, phase_name, site_fractions, paramet
     boundary_phase.update(np.array(site_fractions), 0.0, compsets[0].dof[:3].copy())
     boundary_phase.fixed = True
     conds = {key: value for key, value in conds.items() if key != v.T}
-    result = Solver().solve(compsets + [boundary_phase], conds)
+    result = local_equilibrium(compsets + [boundary_phase], equilibrium_problem(conds, wks.phase_record_factory))
     assert result.converged
     return compsets + [boundary_phase], conds, result.chemical_potentials
 
