@@ -19,7 +19,7 @@ from espei import _parameter_sensitivities as sensitivities
 from espei.error_functions.non_equilibrium_thermochemical_error import PROPERTY_STD_DEVIATION
 from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
-from espei.shadow_functions import update_phase_record_parameters
+from espei.utils import update_phase_record_parameters
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit
 

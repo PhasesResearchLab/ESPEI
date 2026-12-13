@@ -357,6 +357,12 @@ def import_qualified_object(obj_path: str) -> Any:
 
 
 # TODO: Type[Model] should be updated to Type[ModelProtocol] when that exists
+def update_phase_record_parameters(phase_record_factory, parameters) -> None:
+    """Set the parameter values of the phase records of a PhaseRecordFactory."""
+    if parameters.size > 0:
+        phase_record_factory.param_values[:] = np.asarray(parameters, dtype=np.float64)
+
+
 def get_model_dict(phase_models: dict) -> Dict[str, Type[Model]]:
     """
     Return a pycalphad-style model dictionary mapping phase names to model classes.
