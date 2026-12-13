@@ -16,22 +16,26 @@ composition conditions to calculate chemical potentials at.
 
 import logging
 from dataclasses import dataclass
-from collections import OrderedDict
 from typing import Sequence, Dict, Any, Union, List, Tuple, Type, Optional
 
 import numpy as np
 from numpy.typing import ArrayLike
 from pycalphad import Database, Model, Workspace, variables as v
 from pycalphad.property_framework import IsolatedPhase
+from pycalphad.core.composition_set import CompositionSet
+from pycalphad.core.compset_refinement import refine
+from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.grid import Grid
+from pycalphad.core.problem import EquilibriumProblem
+from pycalphad.core.sampling import sample_phase_record
 from pycalphad.core.utils import filter_phases, instantiate_models, unpack_species
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
 from scipy.stats import norm
 import tinydb
 
 from espei.phase_models import PhaseModelSpecification
-from espei.shadow_functions import calculate_, update_phase_record_parameters
 from espei.typing import SymbolName
-from espei.utils import PickleableTinyDB, database_symbols_to_fit
+from espei.utils import PickleableTinyDB, database_symbols_to_fit, update_phase_record_parameters
 from .residual_base import ResidualFunction, residual_function_registry
 
 _log = logging.getLogger(__name__)
@@ -44,6 +48,7 @@ class RegionVertex:
     comp_conds: Dict[v.X, float]
     phase_record_factory: PhaseRecordFactory
     has_missing_comp_cond: bool
+    configurations: Optional[np.ndarray] = None  # The starting grid of the phase, for its largest driving force
 
 @dataclass
 class PhaseRegion:
@@ -53,6 +58,7 @@ class PhaseRegion:
     species: Sequence[v.Species]
     phases: Sequence[str]
     models: Dict[str, Model]
+    problem: EquilibriumProblem  # The problem of the potential conditions, for the largest driving forces
 
     def eq_str(self):
         phase_compositions = ', '.join(f'{vtx.phase_name}: {vtx.comp_conds}' for vtx in self.vertices)
@@ -134,6 +140,8 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
                 if np.isnan(composition).sum() == 1:
                     composition[np.isnan(composition)] = 1 - np.nansum(composition)
                 vtx = RegionVertex(phase_name, composition, comp_conds, phase_record_factory, bool(np.any(np.isnan(composition))))
+                if vtx.has_missing_comp_cond and phase_name in models:
+                    vtx.configurations = sample_phase_record(phase_record_factory[phase_name])
                 # TODO: should maybe have different types of RegionVertex that are semantic for __HYPERPLANE__, known phase composition, unknown phase composition
                 if phase_name.upper() == '__HYPERPLANE__':
                     hyperplane_vertices.append(vtx)
@@ -142,7 +150,8 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
             if len(hyperplane_vertices) == 0:
                 # Define the hyperplane at the vertices of the ZPF points
                 hyperplane_vertices = vertices
-            region = PhaseRegion(hyperplane_vertices, vertices, pot_conds, current_wks.components, current_wks.phases, models)
+            region = PhaseRegion(hyperplane_vertices, vertices, pot_conds, current_wks.components, current_wks.phases, models,
+                                 equilibrium_problem(pot_conds, phase_record_factory))
             phase_regions.append(region)
 
         data_dict = {
@@ -208,6 +217,22 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
     return target_hyperplane_mean_chempots
 
 
+def largest_driving_force(phase_record, configurations: np.ndarray, problem: EquilibriumProblem, state_variables: np.ndarray,
+                          chemical_potentials: np.ndarray) -> Tuple[float, CompositionSet]:
+    """
+    The largest driving force of a phase to the hyperplane of the chemical potentials, and the composition set of the
+    phase there. The driving force is at the minimum of G - mu.N that pycalphad refines from the configuration with the
+    largest driving force.
+    """
+    phase_name = phase_record.phase_name
+    grid = Grid({phase_name: phase_record}, {phase_name: configurations}).at(state_variables)
+    points = grid.phase_slices[phase_name]
+    best = points.start + np.argmax(grid.compositions[points] @ chemical_potentials - grid.energies[points])
+    compset = CompositionSet(phase_record)
+    compset.update(grid.site_fractions[best, :phase_record.phase_dof], 1.0, state_variables)
+    return refine(compset, problem, chemical_potentials), compset
+
+
 def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
                                 phase_region: PhaseRegion, dbf: Database, parameter_dict, vertex: RegionVertex,
                                 parameters: np.ndarray) -> Tuple[float,List[float]]:
@@ -220,15 +245,14 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
     current_phase = vertex.phase_name
     cond_dict = {**phase_region.potential_conds, **vertex.comp_conds}
     phase_record_factory = vertex.phase_record_factory
-    str_statevar_dict = OrderedDict((str(key), cond_dict[key]) for key in phase_record_factory.state_variables)
     update_phase_record_parameters(phase_record_factory, parameters)
     if vertex.has_missing_comp_cond:
-        # We don't have the phase composition here, so we estimate the driving force.
+        # Without the phase composition, the driving force is the largest driving force of the phase.
         # Can happen if one of the composition conditions is unknown or if the phase is
         # stoichiometric and the user did not specify a valid phase composition.
-        single_eqdata = calculate_(species, [current_phase], str_statevar_dict, models, phase_record_factory, pdens=50)
-        df = np.multiply(target_hyperplane_chempots, single_eqdata.X).sum(axis=-1) - single_eqdata.GM
-        driving_force = float(df.max())
+        state_variables = np.array([cond_dict[sv] for sv in phase_record_factory.state_variables], dtype=np.float64)
+        driving_force, _ = largest_driving_force(phase_record_factory[current_phase], vertex.configurations, phase_region.problem,
+                                                 state_variables, np.asarray(target_hyperplane_chempots, dtype=np.float64))
     else:
         wks = Workspace(database=dbf, components=species, phases=current_phase, models=models, phase_record_factory=phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
         constrained_energy = wks.get(IsolatedPhase(current_phase,wks=wks)('GM'))

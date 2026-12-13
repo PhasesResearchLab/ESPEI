@@ -824,7 +824,8 @@ def test_zpf_error_hyperplane_with_null_phases(datasets_db):
     driving_forces, weights = calculate_zpf_driving_forces(zpf_data)
     flat_driving_forces = np.asarray(driving_forces).flatten()
     assert len(flat_driving_forces) == 2  # One for each vertex, HCP_A3 and CUMG2
-    assert np.allclose(flat_driving_forces, [-18.05883506, -780.50836135])
+    # HCP_A3 is stable at the hyperplane composition, so its largest driving force is zero
+    assert np.allclose(flat_driving_forces, [0.0, -780.50836135], atol=1e-6)
 
 
 def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db):
