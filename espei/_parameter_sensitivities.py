@@ -20,25 +20,24 @@ from pycalphad.core.cache import cacheit
 from pycalphad.core.condition_rows import equilibrium_problem
 from pycalphad.core.equilibrium_system import Equilibrium
 from pycalphad.property_framework import as_property
-from pycalphad.property_framework.computed_property import ModelComputedProperty, determined, jansson_deltas
+from pycalphad.property_framework.computed_property import ModelComputedProperty, determined, jansson_deltas, \
+    parameter_sensitivities
 
 _log = logging.getLogger(__name__)
 
 @cacheit
-def _parameter_kernels(expr, variables, parameters, include_mixed):
-    """Compiled dZ/dtheta for every parameter, then, with include_mixed, their derivatives by each site fraction."""
-    grad = [expr.diff(p).xreplace({zoo: oo}) for p in parameters]
-    site_fractions = [x for x in variables if isinstance(x, v.SiteFraction)] if include_mixed else []
-    return lambdify(tuple(variables) + tuple(parameters), grad + [g.diff(y).xreplace({zoo: oo}) for g in grad for y in site_fractions],
+def _parameter_kernels(expr, variables, parameters):
+    """Compiled dZ/dtheta for every parameter."""
+    return lambdify(tuple(variables) + tuple(parameters), [expr.diff(p).xreplace({zoo: oo}) for p in parameters],
                     **_get_lambidfy_options(None))
 
 
 _FACTORY_KERNELS = weakref.WeakKeyDictionary()
 
 
-def _phase_kernels(phase_record_factory, phase_name, property_name, include_mixed):
+def _phase_kernels(phase_record_factory, phase_name, property_name):
     kernels = _FACTORY_KERNELS.setdefault(phase_record_factory, {})
-    key = (phase_name, property_name, include_mixed)
+    key = (phase_name, property_name)
     if key not in kernels:
         mod = phase_record_factory.models[phase_name]
         expr = getattr(mod, property_name)
@@ -46,7 +45,7 @@ def _phase_kernels(phase_record_factory, phase_name, property_name, include_mixe
         undefs = {x for x in expr.free_symbols if not isinstance(x, v.StateVariable)} - set(phase_record_factory.param_symbols)
         expr = expr.xreplace(dict(zip(undefs, repeat(0.))))
         variables = tuple(phase_record_factory.state_variables + mod.site_fractions)
-        kernels[key] = _parameter_kernels(expr, variables, tuple(phase_record_factory.param_symbols), include_mixed)
+        kernels[key] = _parameter_kernels(expr, variables, tuple(phase_record_factory.param_symbols))
     return kernels[key]
 
 
@@ -65,10 +64,10 @@ def _parameter_indices(phase_record, inputs: Sequence[str]) -> np.ndarray:
     return indices[key]
 
 
-def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Sequence[str], mixed=False):
+def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Sequence[str]):
     """
     Partial derivatives of a phase's model property with respect to the named parameters, at the state variables and site
-    fractions ``dof``, and, with ``mixed``, those of its site fraction derivatives, shape (parameters, site fractions).
+    fractions ``dof``.
 
     These are the derivatives of properties at a fixed configuration. Properties of a phase that
     relaxes in response to the parameters need ``ParameterGradient``.
@@ -76,22 +75,20 @@ def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Seq
     indices = _parameter_indices(phase_record, inputs)
     num_params = len(phase_record.phase_record_factory.param_symbols)
     if num_params == 0:
-        return (np.zeros(0), np.zeros((0, phase_record.phase_dof))) if mixed else np.zeros(0)
+        return np.zeros(0)
     if len(dof) != len(phase_record.state_variables) + phase_record.phase_dof:
         raise ValueError(f'{phase_record.phase_name} has {len(phase_record.state_variables) + phase_record.phase_dof} degrees of freedom, not {len(dof)}')
-    out = np.empty(num_params * (1 + phase_record.phase_dof if mixed else 1))
+    out = np.empty(num_params)
     # without the argument handling of the kernel's __call__, which costs more than evaluating it
-    _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, prop, mixed).unsafe_real(
+    _phase_kernels(phase_record.phase_record_factory, phase_record.phase_name, prop).unsafe_real(
         np.concatenate([np.asarray(dof, dtype=np.float64), np.asarray(phase_record.parameters, dtype=np.float64)]), out)
-    if mixed:
-        return out[:num_params][indices], out[num_params:].reshape(num_params, phase_record.phase_dof)[indices]
     return out[indices]
 
 
-def _sensitivities(compsets, cur_conds, chemical_potentials):
-    "The EquilibriumSensitivities of a converged point."
+def _equilibrium(compsets, cur_conds, chemical_potentials) -> Equilibrium:
+    "The pycalphad Equilibrium of a converged point."
     problem = equilibrium_problem(cur_conds, compsets[0].phase_record)
-    return Equilibrium(list(compsets), problem, chemical_potentials, True).sensitivities()
+    return Equilibrium(list(compsets), problem, chemical_potentials, True)
 
 
 def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials) -> bool:
@@ -99,7 +96,7 @@ def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials)
     Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
     content in a ternary, or a single compound.
     """
-    sensitivities = _sensitivities(compsets, cur_conds, chemical_potentials)
+    sensitivities = _equilibrium(compsets, cur_conds, chemical_potentials).sensitivities()
     num_present = len(sensitivities.problem.present_element_indices)
     return bool(np.all(np.isfinite(sensitivities.matrix)) and not np.any(sensitivities.undetermined[:num_present]))
 
@@ -146,10 +143,13 @@ class ParameterGradient:
         if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
             return np.full(self.shape, np.nan)
         chemical_potentials = np.asarray(chemical_potentials, dtype=np.float64)
-        sensitivities = _sensitivities(compsets, cur_conds, chemical_potentials)
-        partials = [property_partials(compset.phase_record, compset.dof, 'G', self.inputs, mixed=True) for compset in compsets]
+        equilibrium = _equilibrium(compsets, cur_conds, chemical_potentials)
+        sensitivities = equilibrium.sensitivities()
+        indices = _parameter_indices(compsets[0].phase_record, self.inputs)
         # Including fixed phase amounts, so that free state variables move (e.g. the temperature of a phase boundary)
-        deltas = jansson_deltas(sensitivities.of_parameters([dG for dG, _ in partials], [d2G.T for _, d2G in partials]))
+        delta_mu, delta_statevars, delta_amounts, delta_y = parameter_sensitivities(equilibrium)
+        deltas = jansson_deltas((delta_mu[:, indices], delta_statevars[:, indices], delta_amounts[:, indices],
+                                 [delta[:, indices] for delta in delta_y]))
         gradients = np.array([np.ravel([prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas])
                               for prop in self.props]).reshape(self.shape)
         gradients += [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
