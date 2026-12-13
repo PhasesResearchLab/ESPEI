@@ -5,37 +5,24 @@ Derivatives of properties with respect to model parameters, for likelihood gradi
 each of ``props`` with respect to parameters, so ``Workspace.get`` computes it at equilibrium and ``IsolatedPhase``
 at a phase's constrained minimum. The response of an equilibrium to the parameters is solved once per point and
 returned as pycalphad's ``JanssonDerivativeDeltas``, which properties contract with their own ``jansson_derivative``.
-Each solver state is rebuilt from the composition sets, and its per-phase arrays are read from the
-``__getstate__`` tuples of PyCalphad's solver classes.
+The response comes from pycalphad's ``EquilibriumSensitivities`` of the equilibrium of the composition sets.
 """
 import logging
 import weakref
 from itertools import repeat
-from typing import List, Sequence, Tuple
+from typing import Sequence
 
 import numpy as np
 from symengine import lambdify, oo, zoo
 from pycalphad import variables as v
 from pycalphad.codegen.sympydiff_utils import _get_lambidfy_options
 from pycalphad.core.cache import cacheit
-from pycalphad.core.condition_rows import condition_rows
-from pycalphad.core.equilibrium_system import construct_equilibrium_system, state_at_solution
+from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.equilibrium_system import Equilibrium
 from pycalphad.property_framework import as_property
-from pycalphad.property_framework.computed_property import ModelComputedProperty
-from pycalphad.property_framework.types import JanssonDerivativeDeltas
+from pycalphad.property_framework.computed_property import ModelComputedProperty, determined, jansson_deltas
 
 _log = logging.getLogger(__name__)
-
-# Positions in the __getstate__ tuples of pycalphad/core/compset_refinement.pyx (CompsetState) and
-# pycalphad/core/equilibrium_system.pyx (SystemState, SystemSpecification)
-_COMPSET_STATE_LENGTH = 15
-_E_MATRIX, _MASS_JAC, _C_STATEVARS, _C_COMPONENT, _MOLES_NORMALIZATION, _MOLES_NORMALIZATION_GRAD = 4, 6, 8, 9, 10, 12
-_SYSTEM_STATE_LENGTH = 12
-_PHASE_AMT, _FREE_STABLE_COMPSETS, _SYSTEM_AMOUNT, _MOLE_FRACTIONS = 5, 8, 10, 11
-_SYSTEM_SPEC_LENGTH = 17
-_AMOUNT_COEFFICIENTS, _MOLE_FRACTION_COEFFICIENTS, _FREE_CHEMICAL_POTENTIALS, _FREE_STATEVARS = 2, 5, 7, 8
-_FIXED_CHEMICAL_POTENTIALS, _FIXED_COMPSETS, _FIXED_CHEMICAL_POTENTIAL_COMBINATIONS, _ABSENT_ELEMENTS = 9, 12, 13, 16
-
 
 @cacheit
 def _parameter_kernels(expr, variables, parameters, include_mixed):
@@ -101,27 +88,10 @@ def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Seq
     return out[indices]
 
 
-def _solver_state(compsets, cur_conds, chemical_potentials):
-    """SystemSpecification and recomputed SystemState of a converged point, and their checked __getstate__ tuples."""
-    spec, state = state_at_solution(compsets, cur_conds, chemical_potentials)
-    spec_tuple, state_tuple = spec.__getstate__(), state.__getstate__()
-    if len(spec_tuple) != _SYSTEM_SPEC_LENGTH or len(state_tuple) != _SYSTEM_STATE_LENGTH:
-        raise RuntimeError('Unexpected SystemSpecification or SystemState layout')
-    # The chemical potential of an absent element is fixed too, but it is not a condition (pycalphad gh-279)
-    if len(spec_tuple[_FIXED_CHEMICAL_POTENTIALS]) > len(spec_tuple[_ABSENT_ELEMENTS]) \
-            or len(spec_tuple[_FIXED_CHEMICAL_POTENTIAL_COMBINATIONS]) > 0:
-        raise NotImplementedError('Parameter sensitivities need no chemical potential conditions')
-    return spec, state, spec_tuple, state_tuple
-
-
-# Singular values of the equilibrium matrix below this, relative to the largest, are zero, as in its least-squares solves
-_RCOND = 1e-16
-
-
-def _null_space(J):
-    """Directions in which the equations leave the state free, e.g. T on the vertical boundary of a line compound."""
-    _, s, vt = np.linalg.svd(J)
-    return vt[np.sum(s > _RCOND * s[0]):]
+def _sensitivities(compsets, cur_conds, chemical_potentials):
+    "The EquilibriumSensitivities of a converged point."
+    problem = equilibrium_problem(cur_conds, compsets[0].phase_record)
+    return Equilibrium(list(compsets), problem, chemical_potentials, True).sensitivities()
 
 
 def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials) -> bool:
@@ -129,15 +99,9 @@ def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials)
     Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
     content in a ternary, or a single compound.
     """
-    # as many phases as components at independent compositions determine them through the phases' hyperplane rows alone
-    compositions = np.array([cs.X for cs in compsets])
-    if compositions.shape[0] == compositions.shape[1] and abs(np.linalg.det(compositions)) > 1e-10:
-        return True
-    spec, state, spec_tuple, _ = _solver_state(compsets, cur_conds, chemical_potentials)
-    J, _ = construct_equilibrium_system(spec, state, 0)
-    if not np.all(np.isfinite(J)):
-        return False
-    return not np.any(np.abs(_null_space(J)[:, :len(spec_tuple[_FREE_CHEMICAL_POTENTIALS])]) > 1e-8)
+    sensitivities = _sensitivities(compsets, cur_conds, chemical_potentials)
+    num_present = len(sensitivities.problem.present_element_indices)
+    return bool(np.all(np.isfinite(sensitivities.matrix)) and not np.any(sensitivities.undetermined[:num_present]))
 
 
 class DeterminedChemicalPotentials:
@@ -151,97 +115,6 @@ class DeterminedChemicalPotentials:
         if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
             return np.nan
         return float(chemical_potentials_are_determined(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64)))
-
-
-def _tangent(compsets, cur_conds, chemical_potentials, inputs) -> Tuple[List[JanssonDerivativeDeltas], np.ndarray]:
-    """
-    Response of an equilibrium to the named parameters at fixed conditions, including fixed phase amounts, so that free
-    state variables move (e.g. the temperature of a phase boundary or an invariant).
-
-    Only the parameters of the phases' energies at this point move it. Returns their JanssonDerivativeDeltas,
-    then the zero response of the others, and the position of each parameter's response in that list.
-    """
-    phase_record = compsets[0].phase_record
-    num_statevars, num_components = len(phase_record.state_variables), len(phase_record.nonvacant_elements)
-    partials = [property_partials(compset.phase_record, compset.dof, 'G', inputs, mixed=True) for compset in compsets]
-    moving = np.flatnonzero(np.any([(dG != 0) | np.any(d2G != 0, axis=1) for dG, d2G in partials], axis=0))
-    num_inputs = len(moving)
-    spec, state, spec_tuple, state_tuple = _solver_state(compsets, cur_conds, chemical_potentials)
-    coefficients = np.asarray(spec_tuple[_MOLE_FRACTION_COEFFICIENTS]).reshape(-1, num_components)
-    amount_coefficients = np.asarray(spec_tuple[_AMOUNT_COEFFICIENTS]).reshape(-1, num_components)
-    free_mu = np.asarray(spec_tuple[_FREE_CHEMICAL_POTENTIALS], dtype=int)
-    free_statevars = np.asarray(spec_tuple[_FREE_STATEVARS], dtype=int)
-    phase_amt = np.asarray(state_tuple[_PHASE_AMT])
-    free_stable = [int(i) for i in state_tuple[_FREE_STABLE_COMPSETS]]
-    # J has a hyperplane row for each free, then each fixed, stable phase, then the rows of the prescribed mole fractions
-    # and of the prescribed amounts (linear combinations of the moles of the elements, N among them)
-    stable = free_stable + [int(i) for i in spec_tuple[_FIXED_COMPSETS]]
-    system_amount, mole_fractions = state_tuple[_SYSTEM_AMOUNT], np.asarray(state_tuple[_MOLE_FRACTIONS])
-    num_phases, num_molefracs = len(stable), coefficients.shape[0]
-    J, _ = construct_equilibrium_system(spec, state, 0)
-    # The parameters' columns of the equilibrium matrix, as if they were free state variables
-    columns = np.zeros((J.shape[0], num_inputs))
-    compset_arrays = []
-    for idx, (compset, (dG, d2G)) in enumerate(zip(compsets, partials)):
-        cs_tuple = state.cs_states[idx].__getstate__()
-        num_dof = compset.phase_record.phase_dof
-        E, mass_jac, c_component = np.asarray(cs_tuple[_E_MATRIX]), np.asarray(cs_tuple[_MASS_JAC]), np.asarray(cs_tuple[_C_COMPONENT])
-        c_statevars, moles_normalization_grad = np.asarray(cs_tuple[_C_STATEVARS]), np.asarray(cs_tuple[_MOLES_NORMALIZATION_GRAD])
-        if (len(cs_tuple) != _COMPSET_STATE_LENGTH or E.shape[0] < num_dof or mass_jac.shape != (num_components, num_statevars + num_dof)
-                or c_component.shape != (num_components, num_dof) or c_statevars.shape != (num_dof, num_statevars)):
-            raise RuntimeError('Unexpected CompsetState layout')
-        c_theta = -E[:num_dof, :num_dof] @ d2G[moving].T
-        compset_arrays.append((c_component, c_statevars, c_theta, cs_tuple[_MOLES_NORMALIZATION], moles_normalization_grad[num_statevars:]))
-        if idx not in stable:
-            continue
-        columns[stable.index(idx)] = -dG[moving]
-        dM = mass_jac[:, num_statevars:]
-        columns[num_phases:num_phases + num_molefracs] += (phase_amt[idx] / system_amount) * \
-            (coefficients @ (dM - np.outer(mole_fractions, moles_normalization_grad[num_statevars:]))) @ c_theta
-        columns[num_phases + num_molefracs:num_phases + num_molefracs + len(amount_coefficients)] += \
-            phase_amt[idx] * (amount_coefficients @ dM) @ c_theta
-    rhs = -columns
-    null_space = np.zeros((0, J.shape[1]))
-    if not (np.all(np.isfinite(J)) and np.all(np.isfinite(rhs))):
-        solution = np.full((J.shape[1], num_inputs), np.nan)
-        _log.warning('The equilibrium system at %s with phases %s is not finite. Gradients with respect to %s are NaN.',
-                     dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], list(inputs))
-    else:
-        solution, _, rank, _ = np.linalg.lstsq(J, rhs, rcond=_RCOND)
-        if rank < J.shape[1]:
-            null_space = _null_space(J)
-        residuals = np.linalg.norm(J @ solution - rhs, axis=0)
-        # infeasible unless the residual is small relative to the right-hand side or at rounding level
-        rounding = 1e3 * np.finfo(np.float64).eps * np.linalg.norm(J) * np.linalg.norm(solution, axis=0)
-        infeasible = (residuals > 1e-3 * np.linalg.norm(rhs, axis=0)) & (residuals > rounding)
-        if np.any(infeasible):
-            _log.warning('The equilibrium at %s with phases %s has no tangent for %s, whose gradients are NaN. Relative residuals of the tangent system: %s',
-                         dict(cur_conds), [cs.phase_record.phase_name for cs in compsets], [str(inputs[moving[i]]) for i in np.flatnonzero(infeasible)],
-                         residuals[infeasible] / np.linalg.norm(rhs, axis=0)[infeasible])
-        solution[:, infeasible] = np.nan
-    # Responses to each moving parameter, the zero response, then, if J is singular, to a unit change of each of J's
-    # unknowns, from which ParameterGradient finds the properties that move along its null space
-    unit_changes = np.eye(J.shape[1]) if len(null_space) > 0 else np.zeros((J.shape[1], 0))
-    W = np.hstack([solution, np.zeros((J.shape[1], 1)), unit_changes])
-    delta_mu = np.zeros((W.shape[1], num_components))
-    delta_mu[:, free_mu] = W[:len(free_mu)].T
-    delta_formula_units = np.zeros((W.shape[1], len(compsets)))
-    delta_formula_units[:, free_stable] = W[len(free_mu):len(free_mu) + len(free_stable)].T
-    delta_statevars = np.zeros((W.shape[1], num_statevars))
-    delta_statevars[:, free_statevars] = W[len(free_mu) + len(free_stable):].T
-    delta_phase_amounts = np.zeros((W.shape[1], len(compsets)))
-    delta_sitefracs = []
-    for idx, (c_component, c_statevars, c_theta, moles_normalization, dM_dy) in enumerate(compset_arrays):
-        delta_y = delta_mu @ c_component + delta_statevars @ c_statevars.T
-        delta_y[:num_inputs] += c_theta.T
-        delta_sitefracs.append(delta_y)
-        # NP = phase_amt * M, in moles of atoms
-        delta_phase_amounts[:, idx] = delta_formula_units[:, idx] * moles_normalization + phase_amt[idx] * (delta_y @ dM_dy)
-    position = np.full(len(inputs), num_inputs)
-    position[moving] = np.arange(num_inputs)
-    return [JanssonDerivativeDeltas(delta_chemical_potentials=delta_mu[k], delta_statevars=delta_statevars[k], delta_parameters=None,
-                                    delta_phase_amounts=delta_phase_amounts[k], delta_sitefracs=[delta_y[k] for delta_y in delta_sitefracs])
-            for k in range(W.shape[1])], position, null_space
 
 
 # Properties that depend on the parameters only through the equilibrium they are computed at
@@ -272,20 +145,20 @@ class ParameterGradient:
     def compute_property(self, compsets, cur_conds, chemical_potentials) -> np.ndarray:
         if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
             return np.full(self.shape, np.nan)
-        deltas, position, null_space = _tangent(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64), self.inputs)
-        response = np.array([np.ravel([prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas])
-                             for prop in self.props])
-        gradients = response[:, position] + [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
-        # The chemical potential of an absent component is fixed, but it has the derivatives of its dilute limit
-        rows = condition_rows(cur_conds, compsets[0].phase_record)
-        absent = {compsets[0].phase_record.nonvacant_elements[i] for i in rows.absent_element_indices}
+        chemical_potentials = np.asarray(chemical_potentials, dtype=np.float64)
+        sensitivities = _sensitivities(compsets, cur_conds, chemical_potentials)
+        partials = [property_partials(compset.phase_record, compset.dof, 'G', self.inputs, mixed=True) for compset in compsets]
+        # Including fixed phase amounts, so that free state variables move (e.g. the temperature of a phase boundary)
+        deltas = jansson_deltas(sensitivities.of_parameters([dG for dG, _ in partials], [d2G.T for _, d2G in partials]))
+        gradients = np.array([np.ravel([prop.jansson_derivative(compsets, cur_conds, chemical_potentials, delta) for delta in deltas])
+                              for prop in self.props]).reshape(self.shape)
+        gradients += [_explicit_derivatives(prop, compsets, self.inputs) for prop in self.props]
+        # The chemical potential of an absent component is -inf, which no parameter changes
+        absent = {compsets[0].phase_record.nonvacant_elements[i] for i in sensitivities.problem.absent_element_indices}
         for i, prop in enumerate(self.props):
-            if isinstance(prop, v.ChemicalPotential) and absent & set(prop.species.constituents):
+            if (isinstance(prop, v.ChemicalPotential) and absent & set(prop.species.constituents)) or \
+                    not determined(prop, sensitivities, compsets, cur_conds, chemical_potentials):
                 gradients[i] = np.nan
-        if len(null_space) > 0:
-            # a property that moves where the equations leave the state free has no derivative
-            g = response[:, -null_space.shape[1]:]
-            gradients[np.any(np.abs(g @ null_space.T) > 1e-8 * np.linalg.norm(g, axis=1, keepdims=True), axis=1)] = np.nan
         return gradients
 
 
