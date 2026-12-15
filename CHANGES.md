@@ -1,5 +1,11 @@
 # Release Notes
 
+## Unreleased
+
+### Improvements
+
+- The largest driving force of a phase at a ZPF vertex without a known composition is refined by pycalphad from the starting grid of the phase, so it is the maximum and not the best point of a sample. `espei.shadow_functions` is removed, because pycalphad removes the private functions that it used ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+
 ## 0.10.0 (2026-12-15)
 
 ### Improvements
