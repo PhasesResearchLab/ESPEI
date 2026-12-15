@@ -1,14 +1,17 @@
 # Release Notes
 
-## Unreleased
+## 0.10.0 (2026-12-15)
 
 ### Improvements
 
 - Fit Gibbs energy parameters to Gibbs energy (`GM`) data and to the temperature dependence of `HM` and `SM` data with the new `simultaneous_gibbs_energy_fitting_description`, and to absolute data without a reference state ([\@bocklund](https://github.com/bocklund) - [issue 304](https://github.com/phasesresearchlab/espei/issues/304))
-- Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same `_FORM` and `_MIX` reference states, fixing bugs where excluded model contributions (e.g. magnetism) were handled differently between them. See the new [Reference States](https://espei.org/dev/reference/reference_states.html) page ([\@bocklund](https://github.com/bocklund) - [issue 81](https://github.com/phasesresearchlab/espei/issues/81), [issue 305](https://github.com/phasesresearchlab/espei/issues/305))
+- Generalize reference states of fixed configuration data. Parameter selection and MCMC use the same `_FORM` and `_MIX` reference states, fixing bugs where excluded model contributions (e.g. magnetism) were handled differently between them. See the new [Reference States](https://espei.org/0.10.0/reference/reference_states.html) page ([\@bocklund](https://github.com/bocklund) - [issue 81](https://github.com/phasesresearchlab/espei/issues/81), [issue 305](https://github.com/phasesresearchlab/espei/issues/305))
+- Phase models can define species with the new `species` key, and ESPEI generates parameters for phases that have species as constituents. Datasets can give site fractions of species, and their `components` are pure elements. Ionic liquids are not supported yet ([\@bocklund](https://github.com/bocklund) - [issue 298](https://github.com/phasesresearchlab/espei/issues/298))
 - Datasets are checked by pydantic models of each type of dataset (`FixedConfigurationDataset`, `EquilibriumPropertyDataset`, `ActivityDataset` and `ZPFDataset` in `espei.datasets`), and `espei.datasets.validate_dataset` returns the model of a dataset. Errors in a dataset are reported together, each with its location in the dataset. New checks catch datasets that were silently ignored, gave silently wrong results, or failed later with unclear errors, e.g. occupancies that don't sum to one, `reference_states` with outputs that don't use them, phase regions without a known phase composition, ZPF values with phases that are not in `phases`, and conditions that can't be used. ZPF mole fractions given as strings and equilibrium property data of one component can now be loaded ([\@bocklund](https://github.com/bocklund) - [issue 269](https://github.com/phasesresearchlab/espei/issues/269))
 - `FixedConfigurationPropertyResidual` evaluates the property at the fixed configurations directly instead of computing an equilibrium for every data point, which is 60-300x faster ([\@bocklund](https://github.com/bocklund) - [issue 313](https://github.com/phasesresearchlab/espei/issues/313))
 - `ref_state` accepts the import path of a custom reference state, e.g. `ref_state: custom_refstate.Bocklund2019`, so it no longer needs to be installed as a package ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
+- Improve the error and warning messages for datasets, priors and input files. Warnings for deprecated datasets show the updated dataset, and messages link to the documentation of the installed ESPEI version ([\@bocklund](https://github.com/bocklund) - [issue 309](https://github.com/phasesresearchlab/espei/issues/309))
+- Documentation: The documentation is built with Quarto from the `docs/` directory of the repository. espei.org has a version selector for the documentation of each release, and supports dark mode ([\@bocklund](https://github.com/bocklund) - [issue 294](https://github.com/phasesresearchlab/espei/issues/294), [issue 319](https://github.com/phasesresearchlab/espei/issues/319))
 
 ### Bug fixes
 
@@ -21,18 +24,27 @@
 - Fix all optimizers to take `phase_models`, e.g. `SciPyOptimizer(dbf, phase_models=phase_models)` ([\@bocklund](https://github.com/bocklund) - [issue 317](https://github.com/phasesresearchlab/espei/issues/317))
 - Phase models raise an error when `sublattice_model` and `sublattice_site_ratios` have different numbers of sublattices ([\@bocklund](https://github.com/bocklund) - [issue 314](https://github.com/phasesresearchlab/espei/issues/314))
 - Fix fixed configuration data below 298.15 K being ignored in parameter selection, MCMC and plotting. Datasets with temperatures of 0 K or below now raise an error, and `espei.core_utils.filter_temperatures` is removed ([\@bocklund](https://github.com/bocklund) - [issue 318](https://github.com/phasesresearchlab/espei/issues/318))
+- Fix equilibrium property datasets with more than one composition and more than one temperature or pressure. Most values were compared with the calculations at other conditions, so fits to these datasets gave wrong parameters ([\@bocklund](https://github.com/bocklund) - [issue 321](https://github.com/phasesresearchlab/espei/issues/321))
+- Fix `_FORM` data of elements whose SER phase has more than one endmember of the pure element, e.g. `GAS` with `O`, `O2` and `O3`. The reference is the endmember with the lowest Gibbs energy at 298.15 K and 1 bar. The `SGTE91` reference state uses `GAS` as the SER phase of N and O instead of `1/2_MOLE_N2(G)` and `1/2_MOLE_O2(G)` ([\@bocklund](https://github.com/bocklund) - [issue 316](https://github.com/phasesresearchlab/espei/issues/316))
+- Fix parameter selection with scikit-learn 1.9, which can drop features of very different magnitudes, e.g. `1/T` and `T**3`, and give bad fits ([\@bocklund](https://github.com/bocklund) - [issue 303](https://github.com/phasesresearchlab/espei/issues/303))
+- Fix MCMC priors given as a list that contains frozen SciPy distributions. The frozen distributions were dropped, so the priors after them were given to the wrong parameters ([\@bocklund](https://github.com/bocklund))
+- Fix `espei.utils.formatted_parameter` for parameters that are SymEngine expressions ([\@bocklund](https://github.com/bocklund) - [issue 238](https://github.com/phasesresearchlab/espei/issues/238), [issue 310](https://github.com/phasesresearchlab/espei/issues/310))
+- Fix `FixedConfigurationPropertyResidual` without phase models for databases that declare the electron (`ELEMENT /-`) ([\@bocklund](https://github.com/bocklund) - [issue 299](https://github.com/phasesresearchlab/espei/issues/299))
+- Fix `ZPFResidual.get_residuals` raising an error when the datasets have no ZPF data ([\@bocklund](https://github.com/bocklund) - [issue 299](https://github.com/phasesresearchlab/espei/issues/299))
 
 ### Deprecations
 
 - Remove the `approximate_equilibrium` setting, which has had no effect since ESPEI 0.9. Input files with `approximate_equilibrium` in the `mcmc` section raise an error, and `EmceeOptimizer.fit` and the ZPF and equilibrium property error functions no longer take an `approximate_equilibrium` argument ([\@bocklund](https://github.com/bocklund) - [issue 322](https://github.com/phasesresearchlab/espei/issues/322))
 - Remove the `espei.reference_states` entry point plugins. Use the import path instead, e.g. `ref_state: refstate.CustomRefstate2020` ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
-- `espei.datasets.check_dataset` and `espei.datasets.clean_dataset` are deprecated and will be removed in ESPEI 0.12. Use `espei.datasets.validate_dataset` instead. `espei.datasets.recursive_map` is removed.
+- `espei.datasets.check_dataset` and `espei.datasets.clean_dataset` are deprecated and will be removed in ESPEI 0.12. Use `espei.datasets.validate_dataset` instead. `espei.datasets.recursive_map` is removed ([\@bocklund](https://github.com/bocklund) - [issue 269](https://github.com/phasesresearchlab/espei/issues/269))
 - Sublattices of one species given as the species in fixed configuration datasets are deprecated. Give every sublattice as a list, e.g. `[["CU"], ["CU", "MG"]]` with occupancies `[[1.0], [0.25, 0.75]]` rather than `["CU", ["CU", "MG"]]` with `[1.0, [0.25, 0.75]]`. `espei --check-datasets` lists the datasets to update ([\@bocklund](https://github.com/bocklund) - [issue 308](https://github.com/phasesresearchlab/espei/issues/308))
 
 ### Dependencies
 
-- Require pycalphad 0.12 or later.
-- dask and distributed are now optional and are only imported when MCMC uses a dask scheduler ([\@bocklund](https://github.com/bocklund) - [issue 311](https://github.com/phasesresearchlab/espei/issues/311))
+- Require pycalphad 0.12 or later, which defines `Model.ast` per mole of formula units ([\@bocklund](https://github.com/bocklund) - [issue 295](https://github.com/phasesresearchlab/espei/issues/295), [issue 298](https://github.com/phasesresearchlab/espei/issues/298))
+- Require scikit-learn 1.7 or later ([\@bocklund](https://github.com/bocklund) - [issue 303](https://github.com/phasesresearchlab/espei/issues/303))
+- Support SymEngine 0.15 ([\@bocklund](https://github.com/bocklund) - [issue 302](https://github.com/phasesresearchlab/espei/issues/302))
+- dask and distributed are optional. They are not installed on WebAssembly (emscripten) platforms, and ESPEI imports them only when MCMC uses a dask scheduler ([\@bocklund](https://github.com/bocklund) - [issue 311](https://github.com/phasesresearchlab/espei/issues/311))
 - Support Python 3.14 and 3.15 ([\@bocklund](https://github.com/bocklund) - [issue 306](https://github.com/phasesresearchlab/espei/issues/306))
 
 ## 0.9.1 (2026-06-05)
