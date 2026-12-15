@@ -406,12 +406,12 @@ def recursive_glob(start, pattern='*.json'):
 
 def check_dataset(dataset: dict[str, Any], species: Optional[Iterable[v.Species]] = None) -> None:
     """Deprecated, use ``validate_dataset``."""
-    warnings.warn("check_dataset is deprecated and will be removed in ESPEI 0.11. Use espei.datasets.validate_dataset instead.", DeprecationWarning, stacklevel=2)
+    warnings.warn("check_dataset is deprecated and will be removed in ESPEI 0.12. Use espei.datasets.validate_dataset instead.", DeprecationWarning, stacklevel=2)
     validate_dataset(dataset, species)
 
 
 def clean_dataset(dataset: dict[str, Any]) -> dict[str, Any]:
     """Deprecated, use ``validate_dataset``."""
-    warnings.warn("clean_dataset is deprecated and will be removed in ESPEI 0.11. Use espei.datasets.validate_dataset instead.", DeprecationWarning, stacklevel=2)
+    warnings.warn("clean_dataset is deprecated and will be removed in ESPEI 0.12. Use espei.datasets.validate_dataset instead.", DeprecationWarning, stacklevel=2)
     dataset.update(validate_dataset(dataset).model_dump(exclude_unset=True))
     return dataset

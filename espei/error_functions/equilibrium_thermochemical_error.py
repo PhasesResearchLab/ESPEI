@@ -171,7 +171,6 @@ def get_equilibrium_thermochemical_data(dbf: Database, comps: Sequence[str],
 
 def calc_prop_differences(eqpropdata: EqPropData,
                           parameters: np.ndarray,
-                          approximate_equilibrium: Optional[bool] = False,
                           ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Calculate differences between the expected and calculated values for a property
@@ -183,9 +182,6 @@ def calc_prop_differences(eqpropdata: EqPropData,
     parameters : np.ndarray
         Array of parameters to fit. Must be sorted in the same symbol sorted
         order used to create the PhaseRecords.
-    approximate_equilibrium : Optional[bool]
-        Whether or not to use an approximate version of equilibrium that does
-        not refine the solution and uses ``starting_point`` instead.
 
     Returns
     -------
@@ -230,7 +226,6 @@ def calc_prop_differences(eqpropdata: EqPropData,
 
 def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Sequence[EqPropData],
                                                      parameters: np.ndarray,
-                                                     approximate_equilibrium: Optional[bool] = False,
                                                      ) -> float:
     """
     Calculate the total equilibrium thermochemical probability for all EqPropData
@@ -241,9 +236,6 @@ def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Seq
         List of equilibrium thermochemical data corresponding to the datasets.
     parameters : np.ndarray
         Values of parameters for this iteration to be updated in PhaseRecords.
-    approximate_equilibrium : Optional[bool], optional
-
-    eq_thermochemical_data : Sequence[EqPropData]
 
     Returns
     -------
@@ -257,7 +249,7 @@ def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Seq
     differences = []
     weights = []
     for eqpropdata in eq_thermochemical_data:
-        diffs, wts = calc_prop_differences(eqpropdata, parameters, approximate_equilibrium)
+        diffs, wts = calc_prop_differences(eqpropdata, parameters)
         if np.any(np.isinf(diffs) | np.isnan(diffs)):
             # NaN or infinity are assumed calculation failures. If we are
             # calculating log-probability, just bail out and return -infinity.
