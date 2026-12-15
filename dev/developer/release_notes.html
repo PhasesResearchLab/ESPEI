@@ -275,7 +275,7 @@ ul.task-list li input[type="checkbox"] {
       <img src="../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.9.2.dev35+g552790a9f</a> 
+      <a href="../">ESPEI v0.9.2.dev36+g863bdd242</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -878,8 +878,9 @@ ul.task-list li input[type="checkbox"] {
 <section id="deprecations" class="level3">
 <h3 class="anchored" data-anchor-id="deprecations">Deprecations</h3>
 <ul>
+<li>Remove the <code>approximate_equilibrium</code> setting, which has had no effect since ESPEI 0.9. Input files with <code>approximate_equilibrium</code> in the <code>mcmc</code> section raise an error, and <code>EmceeOptimizer.fit</code> and the ZPF and equilibrium property error functions no longer take an <code>approximate_equilibrium</code> argument (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/322">issue 322</a>)</li>
 <li>Remove the <code>espei.reference_states</code> entry point plugins. Use the import path instead, e.g.&nbsp;<code>ref_state: refstate.CustomRefstate2020</code> (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/315">issue 315</a>)</li>
-<li><code>espei.datasets.check_dataset</code> and <code>espei.datasets.clean_dataset</code> are deprecated and will be removed in ESPEI 0.11. Use <code>espei.datasets.validate_dataset</code> instead. <code>espei.datasets.recursive_map</code> is removed.</li>
+<li><code>espei.datasets.check_dataset</code> and <code>espei.datasets.clean_dataset</code> are deprecated and will be removed in ESPEI 0.12. Use <code>espei.datasets.validate_dataset</code> instead. <code>espei.datasets.recursive_map</code> is removed.</li>
 <li>Sublattices of one species given as the species in fixed configuration datasets are deprecated. Give every sublattice as a list, e.g.&nbsp;<code>[["CU"], ["CU", "MG"]]</code> with occupancies <code>[[1.0], [0.25, 0.75]]</code> rather than <code>["CU", ["CU", "MG"]]</code> with <code>[1.0, [0.25, 0.75]]</code>. <code>espei --check-datasets</code> lists the datasets to update (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/308">issue 308</a>)</li>
 </ul>
 </section>

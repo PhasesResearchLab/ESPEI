@@ -340,7 +340,7 @@ window.Quarto = {
       <img src="../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.9.2.dev35+g552790a9f</a> 
+      <a href="../">ESPEI v0.9.2.dev36+g863bdd242</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -827,7 +827,6 @@ window.Quarto = {
   <li><a href="#restart_trace" id="toc-restart_trace" class="nav-link" data-scroll-target="#restart_trace">restart_trace</a></li>
   <li><a href="#chains_per_parameter" id="toc-chains_per_parameter" class="nav-link" data-scroll-target="#chains_per_parameter">chains_per_parameter</a></li>
   <li><a href="#chain_std_deviation" id="toc-chain_std_deviation" class="nav-link" data-scroll-target="#chain_std_deviation">chain_std_deviation</a></li>
-  <li><a href="#approximate_equilibrium" id="toc-approximate_equilibrium" class="nav-link" data-scroll-target="#approximate_equilibrium">approximate_equilibrium</a></li>
   <li><a href="#deterministic" id="toc-deterministic" class="nav-link" data-scroll-target="#deterministic">deterministic</a></li>
   <li><a href="#data_weights" id="toc-data_weights" class="nav-link" data-scroll-target="#data_weights">data_weights</a></li>
   <li><a href="#input_mcmc_symbols" id="toc-input_mcmc_symbols" class="nav-link" data-scroll-target="#input_mcmc_symbols">symbols</a></li>
@@ -895,9 +894,8 @@ window.Quarto = {
 <span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a><span class="at">  chains_per_parameter</span></span>
 <span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a><span class="at">  chain_std_deviation</span></span>
 <span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a><span class="at">  deterministic</span></span>
-<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a><span class="at">  approximate_equilibrium</span></span>
-<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a><span class="at">  data_weights</span></span>
-<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="at">  symbols</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a><span class="at">  data_weights</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a><span class="at">  symbols</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The next sections describe each of the keys individually. If a setting has a default of <code>required</code> it must be set explicitly.</p>
 <section id="system" class="level2">
 <h2 class="anchored" data-anchor-id="system">system</h2>
@@ -1319,20 +1317,6 @@ window.Quarto = {
 <p>A value of 0.1 means that for parameters with values <code>(-1.5, 2000, 50000)</code> the chains will be initialized using those values as the mean and <code>(0.15, 200, 5000)</code> as standard deviations for each parameter, respectively.</p>
 <p>This parameter can only be used when initializing the first MCMC run. If you are restarting a calculation, the standard deviation for your chains are fixed by the value you chose previously.</p>
 <p>You may technically set this to any positive value, you would like. Be warned that too small of a standard deviation may cause convergence to a local minimum in parameter space and slow convergence, while a standard deviation that is too large may cause convergence to meaningless thermodynamic descriptions.</p>
-</section>
-<section id="approximate_equilibrium" class="level3">
-<h3 class="anchored" data-anchor-id="approximate_equilibrium">approximate_equilibrium</h3>
-<dl>
-<dt>type</dt>
-<dd>
-<p>bool</p>
-</dd>
-<dt>default</dt>
-<dd>
-<p>False</p>
-</dd>
-</dl>
-<p>If True, an approximate version of pycalphad's <code>equilibrium()</code> function will be used to calculate the driving force for phase boundary data. It uses pycalphad's <code>starting_point</code> to construct a approximate equilibrium hyperplanes of the lowest energy solution from a numerical sampling of each active phases's internal degrees of freedom. This can give speedups of up to 10x for calculating the ZPF likelihood, but may miss low energy solutions that are not sampled well numerically, especially for phases with many sublattices, which have low energy solutions far from the endmembers.</p>
 </section>
 <section id="deterministic" class="level3">
 <h3 class="anchored" data-anchor-id="deterministic">deterministic</h3>
