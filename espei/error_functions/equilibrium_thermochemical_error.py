@@ -216,9 +216,10 @@ def calc_prop_differences(eqpropdata: EqPropData,
         wks.models = models
         wks.phase_record_factory = phase_record_factory
         vals = wks.get(output)
-        calculated_data.extend(np.atleast_1d(vals).tolist())
+        calculated_data.append(np.atleast_1d(vals))
 
-    calculated_data = np.array(calculated_data, dtype=np.float64)
+    # The values of a dataset have the shape (len(P), len(T), len(X)), so the composition is the last axis
+    calculated_data = np.array(calculated_data, dtype=np.float64).T.flatten()
 
     assert calculated_data.shape == samples.shape, f"Calculated data shape {calculated_data.shape} does not match samples shape {samples.shape}"
     assert calculated_data.shape == weights.shape, f"Calculated data shape {calculated_data.shape} does not match weights shape {weights.shape}"
