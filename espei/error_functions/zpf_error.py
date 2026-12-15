@@ -156,7 +156,7 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
     return zpf_data
 
 
-def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np.ndarray, approximate_equilibrium: bool = False) -> np.ndarray:
+def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np.ndarray) -> np.ndarray:
     """
     Calculate the chemical potentials for the target hyperplane, one vertex at a time
 
@@ -210,7 +210,7 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
 
 def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
                                 phase_region: PhaseRegion, dbf: Database, parameter_dict, vertex: RegionVertex,
-                                parameters: np.ndarray, approximate_equilibrium: bool = False) -> Tuple[float,List[float]]:
+                                parameters: np.ndarray) -> Tuple[float,List[float]]:
     """Calculate the integrated driving force between the current hyperplane and target hyperplane.
     """
     species = phase_region.species
@@ -238,7 +238,6 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
 
 def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
                                  parameters: ArrayLike = None,
-                                 approximate_equilibrium: bool = False,
                                  short_circuit: bool = False
                                  ) -> Tuple[List[List[float]], List[List[float]]]:
     """
@@ -248,9 +247,6 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
         Datasets that contain single phase data
     parameters : ArrayLike
         Array of parameters to calculate the error with.
-    approximate_equilibrium : bool
-        Whether or not to use an approximate version of equilibrium that does
-        not refine the solution and uses ``starting_point`` instead.
     short_circuit: bool
         If True, immediately return a size 1 array with a driving force of
         ``np.nan`` (failed hyperplane) or ``np.inf`` (failed driving force).
@@ -283,7 +279,7 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
         for phase_region in data['phase_regions']:
             # 1. Calculate the average multiphase hyperplane
             eq_str = phase_region.eq_str()
-            target_hyperplane = estimate_hyperplane(phase_region, data['dbf'], parameters, approximate_equilibrium=approximate_equilibrium)
+            target_hyperplane = estimate_hyperplane(phase_region, data['dbf'], parameters)
             if np.any(np.isnan(target_hyperplane)):
                 _log.debug('NaN target hyperplane. Equilibria: (%s), driving force: 0.0, reference: %s.', eq_str, dataset_ref)
                 data_driving_forces.extend([0]*len(phase_region.vertices))
@@ -291,9 +287,7 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
                 continue
             # 2. Calculate the driving force to that hyperplane for each vertex
             for vertex in phase_region.vertices:
-                driving_force = driving_force_to_hyperplane(target_hyperplane, phase_region, data['dbf'], data['parameter_dict'], vertex, parameters,
-                                                            approximate_equilibrium=approximate_equilibrium,
-                                                            )
+                driving_force = driving_force_to_hyperplane(target_hyperplane, phase_region, data['dbf'], data['parameter_dict'], vertex, parameters)
                 if np.isinf(driving_force) and short_circuit:
                     _log.debug('Equilibria: (%s), current phase: %s, hyperplane: %s, driving force: %s, reference: %s. Short circuiting.', eq_str, vertex.phase_name, target_hyperplane, driving_force, dataset_ref)
                     return [[np.inf]], [[np.inf]]
@@ -307,8 +301,7 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
 
 def calculate_zpf_error(zpf_data: Sequence[Dict[str, Any]],
                         parameters: np.ndarray = None,
-                        data_weight: int = 1.0,
-                        approximate_equilibrium: bool = False) -> float:
+                        data_weight: int = 1.0) -> float:
     """
     Calculate the likelihood due to phase equilibria data.
 
@@ -322,7 +315,7 @@ def calculate_zpf_error(zpf_data: Sequence[Dict[str, Any]],
     """
     if len(zpf_data) == 0:
         return 0.0
-    driving_forces, weights = calculate_zpf_driving_forces(zpf_data, parameters, approximate_equilibrium, short_circuit=True)
+    driving_forces, weights = calculate_zpf_driving_forces(zpf_data, parameters, short_circuit=True)
     # Driving forces and weights are 2D ragged arrays with the shape (len(zpf_data), len(zpf_data['values']))
     driving_forces = np.concatenate(driving_forces).T
     weights = np.concatenate(weights)

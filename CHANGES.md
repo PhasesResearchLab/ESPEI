@@ -24,8 +24,9 @@
 
 ### Deprecations
 
+- Remove the `approximate_equilibrium` setting, which has had no effect since ESPEI 0.9. Input files with `approximate_equilibrium` in the `mcmc` section raise an error, and `EmceeOptimizer.fit` and the ZPF and equilibrium property error functions no longer take an `approximate_equilibrium` argument ([\@bocklund](https://github.com/bocklund) - [issue 322](https://github.com/phasesresearchlab/espei/issues/322))
 - Remove the `espei.reference_states` entry point plugins. Use the import path instead, e.g. `ref_state: refstate.CustomRefstate2020` ([\@bocklund](https://github.com/bocklund) - [issue 315](https://github.com/phasesresearchlab/espei/issues/315))
-- `espei.datasets.check_dataset` and `espei.datasets.clean_dataset` are deprecated and will be removed in ESPEI 0.11. Use `espei.datasets.validate_dataset` instead. `espei.datasets.recursive_map` is removed.
+- `espei.datasets.check_dataset` and `espei.datasets.clean_dataset` are deprecated and will be removed in ESPEI 0.12. Use `espei.datasets.validate_dataset` instead. `espei.datasets.recursive_map` is removed.
 - Sublattices of one species given as the species in fixed configuration datasets are deprecated. Give every sublattice as a list, e.g. `[["CU"], ["CU", "MG"]]` with occupancies `[[1.0], [0.25, 0.75]]` rather than `["CU", ["CU", "MG"]]` with `[1.0, [0.25, 0.75]]`. `espei --check-datasets` lists the datasets to update ([\@bocklund](https://github.com/bocklund) - [issue 308](https://github.com/phasesresearchlab/espei/issues/308))
 
 ### Dependencies

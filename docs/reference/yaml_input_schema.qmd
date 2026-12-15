@@ -54,7 +54,6 @@ mcmc:
   chains_per_parameter
   chain_std_deviation
   deterministic
-  approximate_equilibrium
   data_weights
   symbols
 ```
@@ -584,26 +583,6 @@ warned that too small of a standard deviation may cause convergence to a
 local minimum in parameter space and slow convergence, while a standard
 deviation that is too large may cause convergence to meaningless
 thermodynamic descriptions.
-
-### approximate_equilibrium
-
-type
-
-:   bool
-
-default
-
-:   False
-
-If True, an approximate version of pycalphad\'s `equilibrium()` function
-will be used to calculate the driving force for phase boundary data. It
-uses pycalphad\'s `starting_point` to construct a approximate
-equilibrium hyperplanes of the lowest energy solution from a numerical
-sampling of each active phases\'s internal degrees of freedom. This can
-give speedups of up to 10x for calculating the ZPF likelihood, but may
-miss low energy solutions that are not sampled well numerically,
-especially for phases with many sublattices, which have low energy
-solutions far from the endmembers.
 
 ### deterministic
 
