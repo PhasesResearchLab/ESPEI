@@ -311,7 +311,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <img src="../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.9.2.dev36+g863bdd242</a> 
+      <a href="../">ESPEI v0.9.2.dev38+g0150943ab</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -768,6 +768,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#running-tests" id="toc-running-tests" class="nav-link" data-scroll-target="#running-tests">Running Tests</a></li>
   </ul></li>
+  <li><a href="#release-notes" id="toc-release-notes" class="nav-link" data-scroll-target="#release-notes">Release notes</a></li>
   <li><a href="#style" id="toc-style" class="nav-link" data-scroll-target="#style">Style</a>
   <ul class="collapse">
   <li><a href="#code-style" id="toc-code-style" class="nav-link" data-scroll-target="#code-style">Code style</a></li>
@@ -818,6 +819,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run pytest</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
+<section id="release-notes" class="level2">
+<h2 class="anchored" data-anchor-id="release-notes">Release notes</h2>
+<p><code>CHANGES.md</code> in the root of the repository is the single source for the release notes and is included in the <a href="../developer/release_notes.html">Release Notes</a> page.</p>
+<p>Each pull request adds an entry to <code>CHANGES.md</code> that describes its changes for users. Add the entry under the <code>Unreleased</code> heading at the top of the file, and add the heading if it is not there. Put the entry in the section for the type of change (<code>Improvements</code>, <code>Bug fixes</code>, <code>Deprecations</code> or <code>Dependencies</code>), and end the entry with the author and the pull request number:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Fix ... (<span class="co">[</span><span class="ot">\@username</span><span class="co">](https://github.com/username)</span> - <span class="co">[</span><span class="ot">issue 123</span><span class="co">](https://github.com/phasesresearchlab/espei/issues/123)</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Write <code>\@username</code> instead of <code>@username</code>, because Quarto reads <code>@username</code> as a citation. Pull requests that change only tests or CI do not need an entry.</p>
+</section>
 <section id="style" class="level2">
 <h2 class="anchored" data-anchor-id="style">Style</h2>
 <section id="code-style" class="level3">
@@ -845,9 +853,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Install ESPEI with the development dependencies from the root of the repository. Using <a href="https://docs.astral.sh/uv/">uv</a>, <code>uv sync --dev</code> creates a virtual environment with ESPEI, <code>quartodoc</code> and <code>jupyter</code>.</li>
 <li>From the <code>docs/</code> directory, build the API reference and preview the site:</li>
 </ol>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> docs</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run quartodoc build</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run quarto preview</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> docs</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run quartodoc build</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run quarto preview</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>quartodoc build</code> generates the API reference pages in <code>reference/api/</code> and the site sidebar in <code>_sidebar.yml</code> from the <code>quartodoc</code> section of <code>_quarto.yml</code>. Rerun it after changing docstrings or the list of documented objects. <code>quarto preview</code> renders the site, opens it in a browser and re-renders pages as you edit them. Use <code>quarto render</code> for a one-off build into <code>_site/</code>.</p>
 <p>A pre-render script (<code>_scripts/pre_render.py</code>) records the installed ESPEI version in <code>_variables.yml</code>, which the sidebar title and pages reference through <code>{{&lt; var version &gt;}}</code>. There is no version number to update by hand.</p>
 <p>Fix any warnings that come up if you are adding documentation.</p>
@@ -855,10 +863,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="data-used-by-tutorials" class="level4">
 <h4 class="anchored" data-anchor-id="data-used-by-tutorials">Data used by tutorials</h4>
 <p>The MCMC results plotted in the Cu-Mg tutorial and the MCMC recipes are stored as float32 compressed <code>.npz</code> archives (<code>mcmc-results.npz</code>) rather than the <code>trace.npy</code> and <code>lnprob.npy</code> files ESPEI writes, to keep the repository small. If a tutorial run is regenerated, convert the arrays with <code>numpy.savez_compressed</code> and replace the archive in place.</p>
-</section>
-<section id="release-notes" class="level4">
-<h4 class="anchored" data-anchor-id="release-notes">Release notes</h4>
-<p><code>CHANGES.md</code> in the root of the repository is the single source for the release notes and is included in the <a href="../developer/release_notes.html">Release Notes</a> page. Add entries there as part of a pull request.</p>
 </section>
 <section id="deployment" class="level4">
 <h4 class="anchored" data-anchor-id="deployment">Deployment</h4>
