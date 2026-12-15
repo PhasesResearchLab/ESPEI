@@ -36,6 +36,26 @@ be run from the root directory of the cloned repository:
 uv run pytest
 ```
 
+## Release notes
+
+`CHANGES.md` in the root of the repository is the single source for the
+release notes and is included in the [Release Notes](release_notes.md) page.
+
+Each pull request adds an entry to `CHANGES.md` that describes its changes
+for users. Add the entry under the `Unreleased` heading at the top of the
+file, and add the heading if it is not there. Put the entry in the section for
+the type of change (`Improvements`, `Bug fixes`, `Deprecations` or
+`Dependencies`), and end the entry with the author and the pull request
+number:
+
+``` markdown
+- Fix ... ([\@username](https://github.com/username) - [issue 123](https://github.com/phasesresearchlab/espei/issues/123))
+```
+
+Write `\@username` instead of `@username`, because Quarto reads
+`@username` as a citation. Pull requests that change only tests or CI do not
+need an entry.
+
 ## Style
 
 ### Code style
@@ -109,12 +129,6 @@ stored as float32 compressed `.npz` archives (`mcmc-results.npz`) rather
 than the `trace.npy` and `lnprob.npy` files ESPEI writes, to keep the
 repository small. If a tutorial run is regenerated, convert the arrays
 with `numpy.savez_compressed` and replace the archive in place.
-
-#### Release notes
-
-`CHANGES.md` in the root of the repository is the single source for the
-release notes and is included in the [Release Notes](release_notes.md) page.
-Add entries there as part of a pull request.
 
 #### Deployment
 

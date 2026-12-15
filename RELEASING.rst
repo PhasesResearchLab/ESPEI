@@ -19,9 +19,11 @@ Replace their values with the last public release's version number and the new v
 #. ``git checkout master``
 #. ``git pull`` to make sure you haven't missed any last-minute commits. **After this point, nothing else is making it into this version.**
 #. ``pytest`` to ensure that all tests pass locally.
-#. Update ``CHANGES.md`` with a human-readable list of changes since the last commit.
+#. In ``CHANGES.md``, rename the ``Unreleased`` heading to ``0.2 (YYYY-MM-DD)`` with the release date.
+#. Check that ``CHANGES.md`` has an entry for each pull request since the last version, as described in the Release notes section of the Contributing Guide (``docs/developer/contributing.qmd``). Add the entries that are missing.
    ``git log --oneline --no-decorate --color 0.1^..master`` can be used to list the changes since the last version.
-#. ``git add CHANGES.rst`` to stage the updated changelog.
+#. In ``CHANGES.md``, change links to the development documentation (``https://espei.org/dev/``) to links to the documentation of the new version (``https://espei.org/0.2/``).
+#. ``git add CHANGES.md`` to stage the updated changelog.
 #. ``git commit -m "REL: 0.2"`` to commit the changes.
 #. ``git push origin master``
 #. **Verify that all continuous integration test and build workflows pass.**
