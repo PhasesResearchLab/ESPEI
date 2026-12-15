@@ -627,6 +627,17 @@ def test_equilibrium_property_data_of_one_component(datasets_db):
     assert len(weights) == 2
 
 
+def test_equilibrium_property_residuals_follow_the_shape_of_the_values(datasets_db):
+    """Equilibrium property residuals follow the (len(P), len(T), len(X)) shape of the values."""
+    # Liquid enthalpies of the Cu-Mg database at T = 1400 K and 1600 K, X(MG) = 0.2, 0.5 and 0.8
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["LIQUID"], "output": "HM",
+                        "conditions": {"P": 101325, "T": [1400, 1600], "X_MG": [0.2, 0.5, 0.8]},
+                        "values": [[[38589.5, 35332.3, 37200.7], [44982.7, 41901.2, 43945.3]]]})
+    residual_func = EquilibriumPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
+    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    assert np.allclose(residuals, 0, atol=0.1)
+
+
 def test_equilibrium_property_residual_function(datasets_db):
     dbf = Database(CR_NI_TDB)
     datasets_db.insert(CR_NI_LIQUID_EQ_TC_DATA)
