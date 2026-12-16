@@ -205,3 +205,21 @@ def test_database_initialization_uses_elements_from_input_database():
     assert dbf.symbols["GHSERHH"] == Piecewise((-1000.0, And(298.15 <= v.T, v.T < 6000.0)), (0, True))
     assert "GHSERVA" not in dbf.symbols
     assert "GHSER/-" not in dbf.symbols
+
+
+def test_database_initialization_keeps_endmembers_given_as_l_parameters():
+    """An endmember given as an L parameter in the input Database gets no lattice stability, because G and L are one parameter type"""
+    tdb = """
+    ELEMENT VA VACUUM 0 0 0 !
+    ELEMENT CU FCC_A1 63.546 5004.1 33.15 !
+    ELEMENT MG HCP_A3 24.305 4998.0 32.671 !
+    TYPE_DEFINITION % SEQ * !
+    PHASE FCC_A1 % 2 1 1 !
+    CONSTITUENT FCC_A1 :CU,MG:VA: !
+    PARAMETER L(FCC_A1,CU:VA;0) 298.15 +GHSERCU; 6000 N !
+    """
+    dbf = Database.from_string(tdb, fmt="tdb")
+    phase_models = {"components": ["CU", "MG", "VA"], "phases": {"FCC_A1": {"sublattice_model": [["CU", "MG"], ["VA"]], "sublattice_site_ratios": [1, 1]}}}
+    dbf = initialize_database(phase_models, "SGTE91", dbf=dbf)
+    endmembers = sorted((p["constituent_array"][0][0].name, p["parameter_type"]) for p in dbf._parameters.all())
+    assert endmembers == [("CU", "L"), ("MG", "G")]
