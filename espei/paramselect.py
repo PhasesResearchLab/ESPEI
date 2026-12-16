@@ -283,10 +283,6 @@ def fit_parameters(dbf, comps, phase_name, configuration, symmetry, datasets, ri
         if _param_present_in_database(dbf, phase_name, configuration, fitting_step.parameter_name):
             _log.trace('Parameter %s already in the database for configuration %s. Skipping.', fitting_step.parameter_name, configuration)
             continue
-        elif fitting_step.parameter_name == "G" and _param_present_in_database(dbf, phase_name, configuration, "L"):
-            # special case for Gibbs energy parameters as L is valid for interactions
-            _log.trace('Parameter L already in the database for configuration %s. Skipping.', configuration)
-            continue
         # Search for relevant data
         desired_data = fitting_step.get_data(comps, phase_name, configuration, symmetry, datasets)
         if len(desired_data) > 0:

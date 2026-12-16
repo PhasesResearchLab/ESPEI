@@ -61,13 +61,13 @@ def _missing_reference_data_message(element, ref_state):
 def _param_present_in_database(dbf, phase_name, configuration, param_type):
     species = {sp.name: sp for sp in dbf.species}
     const_arr = tuple(tuple(species[name] for name in subl) for subl in configuration)
+    # G and L are the same parameter type
+    param_types = ('G', 'L') if param_type in ('G', 'L') else (param_type,)
     # parameter order doesn't matter here, since the generated might not exactly match. Always override.
     query = (where('phase_name') == phase_name) & \
-            (where('parameter_type') == param_type) & \
+            (where('parameter_type').one_of(param_types)) & \
             (where('constituent_array') == const_arr)
-    search_result = dbf._parameters.search(query)
-    if len(search_result) > 0:
-        return True
+    return len(dbf._parameters.search(query)) > 0
 
 
 def _add_lattice_stabilities(dbf, phase_name, symmetry, refdata, aliases):
