@@ -12,6 +12,7 @@
 
 ### Breaking changes
 
+- The target hyperplane of a ZPF phase region is the mean of the tangent planes of the phases of its vertices, each phase alone at the measured composition of its vertex, instead of the mean of the chemical potentials of global equilibria of all the phases at those compositions. A global equilibrium changes its set of stable phases where the composition of a vertex crosses a calculated phase boundary, which made the residuals non-smooth exactly where a good fit puts the data, so that gradient-based optimizers stopped before the optimum. A vertex whose phase has no equilibrium at its composition gives a NaN driving force for its phase region. `__HYPERPLANE__` vertices still use the global equilibrium ([\@bocklund](https://github.com/bocklund))
 - `ResidualFunction.get_residuals` returns a `Residuals` named tuple of the residuals, the standard deviations of their normal distributions and, if requested, their Jacobian. ZPF residuals previously returned dataset weights instead of standard deviations. By default, `get_likelihood` is the normal log-likelihood of the residuals, which is -inf if any residual is not finite, including for fixed configuration data, which previously gave NaN ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 
 ### Bug fixes

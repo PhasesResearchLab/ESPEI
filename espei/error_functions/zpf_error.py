@@ -3,8 +3,9 @@ Calculate driving_force due to ZPF tielines.
 
 The general approach is similar to the PanOptimizer rough search method.
 
-1. With all phases active, calculate the chemical potentials of the tieline
-   endpoints via ``equilibrium`` calls. Done in ``estimate_hyperplane``.
+1. Calculate the chemical potentials of each tieline endpoint of known composition
+   from the phase of that endpoint alone at its composition (its tangent plane).
+   Done in ``estimate_hyperplane``.
 2. Calculate the target chemical potentials, which are the average chemical
    potentials of all of the current chemical potentials at the tieline endpoints.
 3. Calculate the current chemical potentials of the desired single phases
@@ -176,6 +177,11 @@ def _nanmean_gradient(chempots: Sequence, chempot_gradients: Sequence, num_param
         return total / counted.sum(axis=0)[:, np.newaxis]
 
 
+class VertexWithoutEquilibrium(Exception):
+    """The phase of a ZPF vertex of known composition has no equilibrium at that composition (e.g. a compound off its
+    stoichiometry), so the driving force of the vertex does not exist."""
+
+
 def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np.ndarray, approximate_equilibrium: bool = False,
                         jacobian: bool = False) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """
@@ -188,9 +194,21 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
     -----
     This takes just *one* set of phase equilibria, a phase region, e.g. a dataset point of
     [['FCC_A1', ['CU'], [0.1]], ['LAVES_C15', ['CU'], [0.3]]]
-    and calculates the chemical potentials given all the phases possible at the
-    given compositions. Then the average chemical potentials of each end point
-    are taken as the target hyperplane for the given equilibria.
+    and calculates the chemical potentials of each vertex from the phase of the
+    vertex alone at its composition, the tangent plane of that phase. Then the
+    average chemical potentials of each end point are taken as the target
+    hyperplane for the given equilibria.
+
+    The phase of the vertex alone, rather than a global equilibrium of all the
+    phases at the composition of the vertex, keeps the hyperplane a smooth function
+    of the parameters: a global equilibrium changes its set of stable phases where
+    the composition of a vertex crosses a calculated phase boundary, which puts
+    kinks in the residuals exactly where a good fit puts the data. A vertex given
+    as ``__HYPERPLANE__`` is a composition rather than a phase, and its chemical
+    potentials come from the global equilibrium there.
+
+    Raises ``VertexWithoutEquilibrium`` if the phase of a vertex has no equilibrium
+    at the composition of the vertex.
 
     """
     target_hyperplane_chempots = []
@@ -208,9 +226,10 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             # This composition is unknown -- it doesn't contribute to hyperplane estimation
             pass
         else:
-            # Extract chemical potential hyperplane from multi-phase calculation
-            # Note that we consider all phases in the system, not just ones in this tie region
-            wks = Workspace(database=dbf, components=species, phases=phases, models=models, phase_record_factory=vertex.phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
+            # The tangent plane of the phase of the vertex alone at its composition, or, for a __HYPERPLANE__
+            # vertex, the global equilibrium of all the phases there
+            vertex_phases = [vertex.phase_name] if vertex.phase_name in phases else phases
+            wks = Workspace(database=dbf, components=species, phases=vertex_phases, models=models, phase_record_factory=vertex.phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
             # TODO: active_pure_elements should be replaced with wks.components when wks.components no longer includes phase constituent Species
             active_pure_elements = [list(x.constituents.keys()) for x in species]
             active_pure_elements = sorted(set(el.upper() for constituents in active_pure_elements for el in constituents) - {"VA"})
@@ -221,6 +240,8 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             # An element absent from the vertex has the chemical potential -inf, which does not determine the chemical
             # potential of the element in the phase region
             MU_values = np.where(np.isneginf(values[:len(chempots)]), np.nan, values[:len(chempots)])
+            if vertex.phase_name in phases and np.isnan(values[len(chempots)]):
+                raise VertexWithoutEquilibrium(f'{vertex.phase_name} has no equilibrium at {vertex.comp_conds} in {phase_region.eq_str()}')
             if values[len(chempots)] == 0:
                 _log.trace("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has underdetermined chemical potentials and will not be considered in the target hyperplane", vertex.phase_name, vertex.comp_conds, phase_region.eq_str())
                 target_hyperplane_chempots.append(np.full_like(MU_values, np.nan))
@@ -319,7 +340,17 @@ def _driving_forces_by_dataset(zpf_data: Sequence[Dict[str, Any]], parameters: n
         for phase_region in data['phase_regions']:
             # 1. Calculate the average multiphase hyperplane
             eq_str = phase_region.eq_str()
-            target_hyperplane, hyperplane_jacobian = estimate_hyperplane(phase_region, data['dbf'], parameters, jacobian=jacobian)
+            try:
+                target_hyperplane, hyperplane_jacobian = estimate_hyperplane(phase_region, data['dbf'], parameters, jacobian=jacobian)
+            except VertexWithoutEquilibrium as error:
+                # The driving force of that vertex does not exist, as for a vertex without an equilibrium below
+                _log.debug('%s, driving force: nan, reference: %s.', error, dataset_ref)
+                if short_circuit:
+                    return [([np.inf], [np.inf], [np.full(num_params, np.nan)])]
+                data_driving_forces.extend([np.nan]*len(phase_region.vertices))
+                data_weights.extend([weight]*len(phase_region.vertices))
+                data_gradients.extend([np.full(num_params, np.nan)]*len(phase_region.vertices))
+                continue
             if np.any(np.isnan(target_hyperplane)):
                 _log.debug('NaN target hyperplane. Equilibria: (%s), driving force: 0.0, reference: %s.', eq_str, dataset_ref)
                 data_driving_forces.extend([0]*len(phase_region.vertices))

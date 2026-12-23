@@ -189,12 +189,13 @@ def test_zpf_jacobian_of_each_vertex_type(datasets_db):
     # LIQUID, CUMG2, LAVES_C15, FCC_A1 and HCP_A3, not sorted
     symbols = ['VV0017', 'VV0000', 'VV0008', 'VV0003', 'VV0007']
     jacobian = ZPFResidual(dbf, datasets_db, None, symbols).get_residuals(_parameters(dbf, symbols), jacobian=True).jacobian
-    # central differences
+    # central differences; the stoichiometric CUMG2 vertex does not determine the target hyperplane, so the HCP_A3
+    # vertex alone sets it, and the HCP_A3 vertex has no driving force to its own tangent plane
     expected = [
         [0, 0, 0, 0, 0],
         [2.0710768e-03, 0, 0, -1.5345842e-03, 0],
-        [0.30483299, -1/3, 0, 0, -0.0067283918],
-        [0.0018838181, 0, 0, 0, -0.0020852],
+        [0, -1/3, 0, 0, 0.330025094],
+        [0, 0, 0, 0, 0],
     ]
     np.testing.assert_allclose(jacobian, expected, rtol=1e-4, atol=1e-9)
 
