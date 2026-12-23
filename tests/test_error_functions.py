@@ -827,6 +827,25 @@ def test_zpf_target_hyperplane_ignores_an_element_absent_from_a_vertex(datasets_
     assert np.all(np.isfinite(np.asarray(driving_forces).flatten()))
 
 
+def test_zpf_residual_of_a_tie_line_of_a_pure_element(datasets_db):
+    """
+    Mg is absent from a tie-line of pure Cu in Cu-Mg, so the liquid sets the target hyperplane, and the driving force of
+    FCC is the Gibbs energy of melting of Cu, which the Cu-Mg mixing parameters do not change
+    """
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["FCC_A1", "LIQUID"], "output": "ZPF", "conditions": {"P": 101325, "T": 1300},
+                        "values": [[["LIQUID", ["MG"], [0.0]], ["FCC_A1", ["MG"], [None]]]], "reference": "Cu melts at 1357.77 K in the Database"})
+    dbf = Database(CU_MG_TDB)
+    # L0 of LIQUID and FCC_A1
+    symbols = ['VV0017', 'VV0003']
+    residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=symbols)
+    residuals = residual_func.get_residuals(np.array([unpack_piecewise(dbf.symbols[s]) for s in symbols]), jacobian=True)
+    T = 1300
+    # GLIQCU - GHSERCU
+    melting = 12964.735 - 9.511904*T - 5.8489E-21*T**7
+    np.testing.assert_allclose(residuals.residuals, [0, melting], atol=1e-6)
+    np.testing.assert_allclose(residuals.jacobian, 0, atol=1e-9)
+
+
 @pytest.mark.parametrize('output', ['SM_MIX', 'SM_FORM'])
 def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db, output):
     """Excluded model contributions are removed from _FORM properties, not only from their reference states"""

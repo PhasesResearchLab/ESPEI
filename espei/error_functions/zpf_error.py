@@ -27,10 +27,11 @@ from pycalphad.property_framework import IsolatedPhase
 from pycalphad.core.composition_set import CompositionSet
 from pycalphad.core.compset_refinement import refine
 from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.constants import COMPOSITION_RESOLUTION
 from pycalphad.core.grid import Grid
 from pycalphad.core.problem import EquilibriumProblem
 from pycalphad.core.sampling import sample_phase_record
-from pycalphad.core.utils import filter_phases, instantiate_models, unpack_species
+from pycalphad.core.utils import filter_phases, instantiate_models, potential_sum, unpack_species
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
 import tinydb
 
@@ -60,7 +61,7 @@ class PhaseRegion:
     species: Sequence[v.Species]
     phases: Sequence[str]
     models: Dict[str, Model]
-    problem: EquilibriumProblem  # The problem of the potential conditions, for the largest driving forces
+    problem: EquilibriumProblem  # The problem of the potential conditions and the absent elements (_absent_elements)
 
     def eq_str(self):
         phase_compositions = ', '.join(f'{vtx.phase_name}: {vtx.comp_conds}' for vtx in self.vertices)
@@ -71,6 +72,20 @@ def _disordered_phase(dbf: Database, phase_name: str) -> Optional[str]:
     """Return the disordered phase of an order-disorder model that can disorder, which is the energy of its disordered configurations, otherwise None."""
     hints = dbf.phases[phase_name].model_hints
     return None if hints.get('never_disorder') else hints.get('disordered_phase')
+
+
+def _absent_elements(vertices: Sequence[RegionVertex], elements: Sequence[str], models: Dict[str, Model]) -> List[str]:
+    """
+    The elements that no vertex of known composition holds, where the phase of one of these vertices can hold the element,
+    e.g. Ni in a tie-line of the Cu-Mg liquid in a Cu-Mg-Ni dataset. A vertex whose phase cannot hold an element (CUMG2
+    for Ni) does not show if the element is in the phase region. A __HYPERPLANE__ vertex is a composition of the system,
+    which can hold every element.
+    """
+    known = [vtx for vtx in vertices if not vtx.has_missing_comp_cond]
+    def can_hold(phase_name, element):
+        return phase_name not in models or any(element in species.constituents for sublattice in models[phase_name].constituents for species in sublattice)
+    return [el for idx, el in enumerate(elements)
+            if all(vtx.composition[idx] < COMPOSITION_RESOLUTION for vtx in known) and any(can_hold(vtx.phase_name, el) for vtx in known)]
 
 
 def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], datasets: PickleableTinyDB, parameters: Dict[str, float], model: Optional[Dict[str, Type[Model]]] = None):
@@ -152,8 +167,9 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
             if len(hyperplane_vertices) == 0:
                 # Define the hyperplane at the vertices of the ZPF points
                 hyperplane_vertices = vertices
+            absent = _absent_elements(hyperplane_vertices + vertices, pure_elements, models)
             region = PhaseRegion(hyperplane_vertices, vertices, pot_conds, current_wks.components, current_wks.phases, models,
-                                 equilibrium_problem(pot_conds, phase_record_factory))
+                                 equilibrium_problem({**pot_conds, **{v.X(el): 0 for el in absent}}, phase_record_factory))
             phase_regions.append(region)
 
         data_dict = {
@@ -207,6 +223,10 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
     as ``__HYPERPLANE__`` is a composition rather than a phase, and its chemical
     potentials come from the global equilibrium there.
 
+    The chemical potential of an element that is absent from the phase region
+    (``_absent_elements``) is -inf, as in pycalphad, so the driving forces are those
+    of the subsystem without the element.
+
     Raises ``VertexWithoutEquilibrium`` if the phase of a vertex has no equilibrium
     at the composition of the vertex.
 
@@ -238,8 +258,9 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
             # one get computes the equilibrium's composition sets once for every property
             values = list(wks.get_dict(*chempots, sensitivities.DeterminedChemicalPotentials(), *gradient).values())
             # An element absent from the vertex has the chemical potential -inf, which does not determine the chemical
-            # potential of the element in the phase region
-            MU_values = np.where(np.isneginf(values[:len(chempots)]), np.nan, values[:len(chempots)])
+            # potential of the element in the phase region, unless the element is absent from the phase region too
+            absent_from_region = np.isin(np.arange(len(chempots)), phase_region.problem.absent_element_indices)
+            MU_values = np.where(np.isneginf(values[:len(chempots)]) & ~absent_from_region, np.nan, values[:len(chempots)])
             if vertex.phase_name in phases and np.isnan(values[len(chempots)]):
                 raise VertexWithoutEquilibrium(f'{vertex.phase_name} has no equilibrium at {vertex.comp_conds} in {phase_region.eq_str()}')
             if values[len(chempots)] == 0:
@@ -254,7 +275,9 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
                     target_hyperplane_gradients.append(values[-1])
     target_hyperplane_mean_chempots = np.nanmean(target_hyperplane_chempots, axis=0, dtype=np.float64)
     if jacobian:
-        return target_hyperplane_mean_chempots, _nanmean_gradient(target_hyperplane_chempots, target_hyperplane_gradients, len(names))
+        target_hyperplane_jacobian = _nanmean_gradient(target_hyperplane_chempots, target_hyperplane_gradients, len(names))
+        target_hyperplane_jacobian[np.asarray(phase_region.problem.absent_element_indices)] = 0
+        return target_hyperplane_mean_chempots, target_hyperplane_jacobian
     return target_hyperplane_mean_chempots, None
 
 
@@ -263,12 +286,15 @@ def largest_driving_force(phase_record, configurations: np.ndarray, problem: Equ
     """
     The largest driving force of a phase to the hyperplane of the chemical potentials, and the composition set of the
     phase there. The driving force is at the minimum of G - mu.N that pycalphad refines from the configuration with the
-    largest driving force.
+    largest driving force. A configuration that holds an absent element of the problem has no driving force.
     """
     phase_name = phase_record.phase_name
     grid = Grid({phase_name: phase_record}, {phase_name: configurations}).at(state_variables)
     points = grid.phase_slices[phase_name]
-    best = points.start + np.argmax(grid.compositions[points] @ chemical_potentials - grid.energies[points])
+    compositions = grid.compositions[points]
+    holds_absent = compositions[:, np.asarray(problem.absent_element_indices)].sum(axis=1) > COMPOSITION_RESOLUTION
+    driving_forces = compositions @ problem.internal_potentials(chemical_potentials) - grid.energies[points]
+    best = points.start + np.argmax(np.where(holds_absent, -np.inf, driving_forces))
     compset = CompositionSet(phase_record)
     compset.update(grid.site_fractions[best, :phase_record.phase_dof], 1.0, state_variables)
     return refine(compset, problem, chemical_potentials), compset
@@ -312,7 +338,7 @@ def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
         wks = Workspace(database=dbf, components=species, phases=current_phase, models=models, phase_record_factory=phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
         isolated_phase = IsolatedPhase(current_phase, wks=wks)
         constrained_energy = wks.get(isolated_phase('GM'))
-        driving_force = float(np.squeeze(np.dot(np.squeeze(target_hyperplane_chempots), vertex.composition) - constrained_energy))
+        driving_force = float(np.squeeze(potential_sum(np.squeeze(target_hyperplane_chempots), vertex.composition) - constrained_energy))
         # IsolatedPhase minimizes its CompositionSet in place. It has none, and the driving force is NaN, if the phase has no equilibrium.
         compset = isolated_phase._compset
         composition, site_fractions = vertex.composition, None if compset is None else compset.dof[len(compset.phase_record.state_variables):]
