@@ -9,6 +9,7 @@
 - Compute the Jacobians of residuals with respect to the fitted parameters with `get_residuals(parameters, jacobian=True)`, and the gradient of the likelihood with `get_likelihood_and_gradient`. `SciPyOptimizer` uses the gradient with `jac=True`, e.g. with `method="L-BFGS-B"` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 - Datasets are checked by pydantic models of each type of dataset (`FixedConfigurationDataset`, `EquilibriumPropertyDataset`, `ActivityDataset` and `ZPFDataset` in `espei.datasets`), and `espei.datasets.validate_dataset` returns the model of a dataset. Errors in a dataset are reported together, each with its location in the dataset. New checks catch datasets that were silently ignored, gave silently wrong results, or failed later with unclear errors, e.g. occupancies that don't sum to one, `reference_states` with outputs that don't use them, phase regions without a known phase composition, ZPF values with phases that are not in `phases`, and conditions that can't be used. ZPF mole fractions given as strings and equilibrium property data of one component can now be loaded ([\@bocklund](https://github.com/bocklund) - [issue 269](https://github.com/phasesresearchlab/espei/issues/269))
 - `FixedConfigurationPropertyResidual` evaluates the property at the fixed configurations directly instead of computing an equilibrium for every data point, which is 60-300x faster ([\@bocklund](https://github.com/bocklund) - [issue 313](https://github.com/phasesresearchlab/espei/issues/313))
+- `ActivityResidual` builds the Models, phase records and starting grids of activity data once instead of at every evaluation, which makes it about 30x faster ([\@bocklund](https://github.com/bocklund))
 
 ### Breaking changes
 
@@ -17,6 +18,7 @@
 
 ### Bug fixes
 
+- Fix `ActivityResidual` using the default pycalphad Model for phases with a custom `model` in the phase models ([\@bocklund](https://github.com/bocklund))
 - Fix `SciPyOptimizer` minimizing the log-likelihood instead of maximizing it, and pass its `data_weights` to the residual functions ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))
 - Fix `setup_context` and the optimizers modifying the symbols of the Database passed to them ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))
 - Fix `ZPFResidual` and `EquilibriumPropertyResidual` giving parameter values to the wrong symbols when `symbols_to_fit` is not sorted ([\@bocklund](https://github.com/bocklund) - [issue 307](https://github.com/phasesresearchlab/espei/issues/307))

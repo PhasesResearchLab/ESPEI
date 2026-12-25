@@ -705,9 +705,11 @@ def test_setting_up_context_with_custom_models(datasets_db):
     ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
 
     # Once we have data, the ErrorModel should be built and raise
-    datasets_db.insert(CU_MG_DATASET_ZPF_ZERO_ERROR)
-    with pytest.raises(ModelTestException):
-        ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
+    for dataset in (CU_MG_DATASET_ZPF_ZERO_ERROR, CU_MG_EXP_ACTIVITY):
+        datasets_db.truncate()
+        datasets_db.insert(dataset)
+        with pytest.raises(ModelTestException):
+            ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
 
 
 def test_zpf_context_is_pickleable(datasets_db):

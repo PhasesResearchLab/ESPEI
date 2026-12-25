@@ -1,206 +1,169 @@
 """
 Calculate error due to measured activities.
 
-The residual function implemented in this module needs to exist because it is
-currently not possible to compute activity as a property via equilibrium
-calculations because as PyCalphad does not yet have a suitable notion of a
-reference state that could be used for equilibrium chemical potentials.
-
+The activity of a component is ``exp((MU - MU_ref)/(R*T))``, with the chemical potential of the component at the
+equilibrium of the sample, ``MU``, and at the equilibrium of the reference state, ``MU_ref``. The residual of an activity
+is the calculated ``MU - MU_ref`` minus the measured ``R*T*ln(activity)``.
 """
 
 import logging
-from typing import Dict, List, Optional, Union
+from collections.abc import Sequence
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 import tinydb
-from pycalphad import Database, variables as v
-from pycalphad.plot.eqplot import _map_coord_to_variable
+from pycalphad import Database, Model, Workspace, variables as v
+from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.global_minimization import global_equilibrium
+from pycalphad.core.grid import Grid
+from pycalphad.core.sampling import sample_phase_record
 from pycalphad.core.utils import filter_phases, unpack_species
-from pycalphad import Workspace
+from pycalphad.plot.eqplot import _map_coord_to_variable
 
-from espei import _parameter_sensitivities as sensitivities
+from espei._parameter_sensitivities import ParameterGradient
 from espei.core_utils import ravel_conditions
 from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
-from espei.utils import database_symbols_to_fit, PickleableTinyDB
+from espei.utils import PickleableTinyDB, database_symbols_to_fit, update_phase_record_parameters
 
 _log = logging.getLogger(__name__)
 
+CHEMICAL_POTENTIAL_STD_DEVIATION = 500  # J/mol
 
-def target_chempots_from_activity(component, target_activity, temperatures, wks_ref):
+
+class EquilibriumChemicalPotentials:
     """
-    Return an array of experimental chemical potentials for the component
+    The chemical potential of a component at the global equilibrium of each point.
+
+    Only the energies depend on the values of the parameters, so the Models, the phase records, the starting grid and the
+    problem of each point are built once.
 
     Parameters
     ----------
+    dbf : Database
+    components : Sequence[str]
+    phases : Sequence[str]
+        Candidate phases. Phases that the components cannot form are left out.
+    model : dict[str, type[Model]] | None
+        Mapping of phase names to pycalphad Model classes.
+    symbols : Sequence[SymbolName]
+        Names of the fitted parameters.
     component : str
-        Name of the component
-    target_activity : numpy.ndarray
-        Array of experimental activities
-    temperatures : numpy.ndarray
-        Ravelled array of temperatures (of same size as ``exp_activity``).
-    reference_result : xarray.Dataset
-        Dataset of the equilibrium reference state. Should contain a singe point calculation.
-
-    Returns
-    -------
-    numpy.ndarray
-        Array of experimental chemical potentials
+    points : Sequence[dict[v.StateVariable, float]]
+        The conditions of each point. All the points must have the same conditions, with any values.
     """
-    # acr_i = exp((mu_i - mu_i^{ref})/(RT))
-    # so mu_i = R*T*ln(acr_i) + mu_i^{ref}
-    ref_chempot = wks_ref.get(v.MU(component))
-    exp_chem_pots = v.R * temperatures * np.log(target_activity) + ref_chempot
-    return exp_chem_pots
+    def __init__(self, dbf: Database, components: Sequence[str], phases: Sequence[str], model: dict[str, type[Model]] | None,
+                 symbols: Sequence[SymbolName], component: str, points: Sequence[dict[v.StateVariable, float]]):
+        # The phase records take the names of the parameters from the Workspace, not their values
+        wks = Workspace(dbf, components, phases, points[0], models=model, parameters=dict.fromkeys(symbols, 0.0))
+        self.phase_records = wks.phase_record_factory
+        self.grid = Grid(self.phase_records, {name: sample_phase_record(self.phase_records[name]) for name in wks.phases})
+        self.points = []
+        for point in points:
+            wks.conditions = point
+            conditions = dict(wks.conditions.items())
+            self.points.append((conditions, equilibrium_problem(conditions, self.phase_records)))
+        self.chemical_potential = v.MU(component)
+        self.gradient = ParameterGradient([self.chemical_potential], symbols)
+        self._sorted_order = np.argsort(symbols)  # the phase records sort the parameters by name
+
+    def calculate(self, parameters: npt.NDArray, jacobian: bool = False) -> tuple[npt.NDArray, npt.NDArray | None]:
+        """
+        Return the chemical potential at each point and, with ``jacobian``, its derivatives with respect to the parameters,
+        shape (points, parameters). Both are NaN at a point without a converged equilibrium.
+        """
+        update_phase_record_parameters(self.phase_records, parameters[self._sorted_order])
+        chemical_potentials, gradients = [], []
+        for conditions, problem in self.points:
+            equilibrium = global_equilibrium([], problem, self.grid.at(problem.fixed_statevar_values))
+            state = (equilibrium.composition_sets if equilibrium.converged else [], conditions, equilibrium.chemical_potentials)
+            chemical_potentials.append(self.chemical_potential.compute_property(*state))
+            if jacobian:
+                gradients.append(self.gradient.compute_property(*state))
+        return np.concatenate(chemical_potentials), np.concatenate(gradients) if jacobian else None
 
 
-# TODO: roll this function into ActivityResidual
-def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0,
-                                 jacobian=False) -> Residuals:
+class ActivityData(NamedTuple):
+    """The measured ``R*T*ln(activity)`` of a dataset, their standard deviations and the equilibria that they compare to."""
+    samples: EquilibriumChemicalPotentials
+    reference_state: EquilibriumChemicalPotentials
+    measured: npt.NDArray
+    scales: npt.NDArray
+    reference: str
+
+
+def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], datasets: PickleableTinyDB,
+                      symbols: Sequence[SymbolName] = (), model: dict[str, type[Model]] | None = None,
+                      data_weight: float = 1.0) -> list[ActivityData]:
     """
-    Notes
-    -----
-    General procedure:
-    1. Get the datasets
-    2. For each dataset
+    Return the ActivityData of each activity dataset in the components.
 
-        a. Calculate reference state equilibrium
-        b. Calculate current chemical potentials
-        c. Find the target chemical potentials
-        d. Calculate error due to chemical potentials
-
-    With ``jacobian``, the Jacobian's columns follow the order of ``parameters``.
+    The phases are the candidate phases of the equilibria of the samples, the symbols are the names of the parameters to
+    fit, and the data weight divides the standard deviation of every dataset.
     """
-    std_dev = 500  # J/mol
-
-    if parameters is None:
-        parameters = {}
-    names = [str(name) for name in parameters.keys()]
-
     activity_datasets = datasets.search(
         (tinydb.where('output').test(lambda x: 'ACR' in x)) &
         (tinydb.where('components').test(lambda x: set(x).issubset(comps))))
 
-    dataset_residuals = []
+    activity_data = []
     for ds in activity_datasets:
-        acr_component = ds['output'].split('_')[1]  # the component of interest
-        # calculate the reference state equilibrium
-        ref = ds['reference_state']
-        # data_comps and data_phases ensures that we only do calculations on
-        # the subsystem of the system defining the data.
-        data_comps = ds['components']
-        data_phases = filter_phases(dbf, unpack_species(dbf, data_comps), candidate_phases=phases)
-        ref_conditions = {v.N: 1, **{_map_coord_to_variable(coord): val for coord, val in ref['conditions'].items()}}
-        wks_ref = Workspace(database=dbf, components=data_comps, phases=ref['phases'], conditions=ref_conditions, parameters=parameters)
-
-        # calculate current chemical potentials
-        # get the conditions
-        conditions = {}
-        # first make sure the conditions are paired
-        # only get the compositions, P and T are special cased
-        conds_list = [(cond, value) for cond, value in ds['conditions'].items() if cond not in ('P', 'T')]
-        # ravel the conditions
-        # we will ravel each composition individually, since they all must have the same shape
-        dataset_computed_chempots = []
-        dataset_gradients = []
-        for comp_name, comp_x in conds_list:
-            P, T, X = ravel_conditions(ds['values'], ds['conditions']['P'], ds['conditions']['T'], comp_x)
-            conditions[v.P] = P
-            conditions[v.T] = T
-            conditions[_map_coord_to_variable(comp_name)] = X
-        # do the calculations
-        # we cannot currently turn broadcasting off, so we have to do equilibrium one by one
-        # invert the conditions dicts to make a list of condition dicts rather than a condition dict of lists
-        # assume now that the ravelled conditions all have the same size
-        conditions_list = [{c: conditions[c][i] for c in conditions.keys()} for i in range(len(conditions[v.T]))]
-        for conds in conditions_list:
-            wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions={v.N: 1, **conds}, parameters=parameters)
-            dataset_computed_chempots.append(wks_sample.get(v.MU(acr_component)))
-            if jacobian:
-                dataset_gradients.append(np.ravel(wks_sample.get(sensitivities.ParameterGradient([v.MU(acr_component)], names))))
-
-        # calculate target chempots
-        dataset_activities = np.array(ds['values']).flatten()
-        dataset_target_chempots = target_chempots_from_activity(acr_component, dataset_activities, conditions[v.T], wks_ref)
-        residuals = np.asarray(dataset_computed_chempots, dtype=float) - np.asarray(dataset_target_chempots, dtype=float)
-        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, residuals, ds.get("reference", ""))
-        scales = np.full(residuals.shape, std_dev / data_weight / ds.get("weight", 1.0))
-        if jacobian:
-            # the target chemical potentials move with the reference state's
-            ref_gradient = np.ravel(wks_ref.get(sensitivities.ParameterGradient([v.MU(acr_component)], names)))
-            dataset_residuals.append(Residuals(residuals, scales, np.reshape(dataset_gradients, (residuals.size, len(names))) - ref_gradient))
-        else:
-            dataset_residuals.append(Residuals(residuals, scales))
-    return concatenate_residuals(dataset_residuals, len(names), jacobian)
+        component = ds['output'].split('_')[1]
+        activities = np.ravel(ds['values'])
+        # Each value has its own mole fractions, which are at the same index in every composition condition
+        conditions = {v.N: np.ones(activities.size)}
+        for name in sorted(ds['conditions'].keys() - {'P', 'T'}):
+            conditions[v.P], conditions[v.T], conditions[_map_coord_to_variable(name)] = \
+                ravel_conditions(ds['values'], ds['conditions']['P'], ds['conditions']['T'], ds['conditions'][name])
+        points = [dict(zip(conditions, values)) for values in zip(*conditions.values())]
+        reference_state = ds['reference_state']
+        reference_point = {v.N: 1, **{_map_coord_to_variable(name): value for name, value in reference_state['conditions'].items()}}
+        activity_data.append(ActivityData(
+            EquilibriumChemicalPotentials(dbf, ds['components'], phases, model, symbols, component, points),
+            EquilibriumChemicalPotentials(dbf, ds['components'], reference_state['phases'], model, symbols, component, [reference_point]),
+            float(v.R) * conditions[v.T] * np.log(activities),
+            np.full(activities.shape, CHEMICAL_POTENTIAL_STD_DEVIATION / data_weight / ds.get('weight', 1.0)),
+            ds.get('reference', '')))
+    return activity_data
 
 
-# TODO: roll this function into ActivityResidual
+def calculate_activity_residuals(activity_data: Sequence[ActivityData], parameters: npt.NDArray, jacobian: bool = False) -> Residuals:
+    """Return the residuals of all the activity data. The parameters and the columns of the Jacobian are in the order of the symbols of the data."""
+    dataset_residuals = []
+    for data in activity_data:
+        chemical_potentials, gradients = data.samples.calculate(parameters, jacobian)
+        reference_potential, reference_gradient = data.reference_state.calculate(parameters, jacobian)
+        residuals = chemical_potentials - (data.measured + reference_potential)
+        _log.debug('Chemical potential differences: %s, reference: %s', residuals, data.reference)
+        dataset_residuals.append(Residuals(residuals, data.scales, gradients - reference_gradient if jacobian else None))
+    return concatenate_residuals(dataset_residuals, parameters.size, jacobian)
+
+
 def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0) -> float:
     """
-    Return the sum of square error from activity data
+    Return the log-likelihood of the activity data, which is -inf if an equilibrium does not converge.
 
-    Parameters
-    ----------
-    dbf : pycalphad.Database
-        Database to consider
-    comps : list
-        List of active component names
-    phases : list
-        List of phases to consider
-    datasets : espei.utils.PickleableTinyDB
-        Datasets that contain single phase data
-    parameters : dict
-        Dictionary of symbols that will be overridden in pycalphad.equilibrium
-    phase_models : dict
-        Phase models to pass to pycalphad calculations
-    callables : dict
-        Callables to pass to pycalphad
-    data_weight : float
-        Weight for standard deviation of activity measurements, dimensionless.
-        Corresponds to the standard deviation of differences in chemical
-        potential in typical measurements of activity, in J/mol.
-
-    Returns
-    -------
-    float
-        A single float of the likelihood
-
-
+    ``parameters`` maps the symbols to fit to their values and ``phase_models`` maps phase names to pycalphad Model
+    classes. ``callables`` is not used.
     """
-    residuals = calculate_activity_residuals(dbf, comps, phases, datasets, parameters=parameters, phase_models=phase_models, callables=callables, data_weight=data_weight)
-    # TODO: revisit whether it is resonable for NaN to show up here, which
-    # gives a likelihood of -inf. When this comment was written, the test
-    # test_subsystem_activity_probability would trigger a NaN.
-    return gaussian_log_likelihood(residuals)
+    parameters = parameters if parameters is not None else {}
+    activity_data = get_activity_data(dbf, comps, phases, datasets, list(parameters), phase_models, data_weight)
+    return gaussian_log_likelihood(calculate_activity_residuals(activity_data, np.array(list(parameters.values()), dtype=np.float64)))
 
 
-# TODO: the __init__ method should pre-compute Model and PhaseRecord objects
-#       similar to the other residual functions, which will be much more performant.
-# TODO: it seems possible (likely?) that "global" callables that were used
-#       previously could be incorrect if there are activity datasets with
-#       different sets of active components. Usually models, callables, and
-#       phase records are tied 1:1 with a set of components. For now, callables
-#       will never be built, but this will almost certainly cause a performance
-#       regression. Model will also not be pre-built so we can properly use
-#       custom user models
 class ActivityResidual(ResidualFunction):
     def __init__(
         self,
         database: Database,
         datasets: PickleableTinyDB,
-        phase_models: Union[PhaseModelSpecification, None],
-        symbols_to_fit: Optional[List[SymbolName]] = None,
-        weight: Optional[Dict[str, float]] = None,
+        phase_models: PhaseModelSpecification | None,
+        symbols_to_fit: list[SymbolName] | None = None,
+        weight: dict[str, float] | None = None,
         ):
         super().__init__(database, datasets, phase_models, symbols_to_fit, weight)
 
-        if weight is not None:
-            self.weight = weight.get("ACR", 1.0)
-        else:
-            self.weight = 1.0
-
+        self.weight = weight.get("ACR", 1.0) if weight is not None else 1.0
         if phase_models is not None:
             comps = sorted(phase_models.components)
             model_dict = phase_models.get_model_dict()
@@ -210,18 +173,10 @@ class ActivityResidual(ResidualFunction):
         phases = sorted(filter_phases(database, unpack_species(database, comps), database.phases.keys()))
         if symbols_to_fit is None:
             symbols_to_fit = database_symbols_to_fit(database)
-        self._symbols_to_fit = symbols_to_fit
-
-        self._activity_likelihood_kwargs = {
-            "dbf": database, "comps": comps, "phases": phases, "datasets": datasets,
-            "phase_models": model_dict,
-            "callables": None,
-            "data_weight": self.weight,
-        }
+        self.activity_data = get_activity_data(database, comps, phases, datasets, symbols_to_fit, model_dict, self.weight)
 
     def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, np.asarray(parameters).tolist())}
-        return calculate_activity_residuals(parameters=parameters, jacobian=jacobian, **self._activity_likelihood_kwargs)
+        return calculate_activity_residuals(self.activity_data, np.asarray(parameters, dtype=np.float64), jacobian)
 
 
 residual_function_registry.register(ActivityResidual)
