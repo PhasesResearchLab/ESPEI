@@ -14,7 +14,7 @@ from tinydb import where
 
 import pycalphad
 from packaging.version import Version
-from pycalphad import Database
+from pycalphad import Database, Workspace, variables as v
 
 from espei.paramselect import generate_parameters
 from espei.error_functions import *
@@ -710,6 +710,18 @@ def test_setting_up_context_with_custom_models(datasets_db):
         datasets_db.insert(dataset)
         with pytest.raises(ModelTestException):
             ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
+
+
+def test_equilibrium_property_values_of_several_temperatures_and_compositions(datasets_db):
+    """Values in the order of the dataset schema, (P, T, X), are compared with the properties at the same conditions."""
+    dbf = Database(CU_MG_TDB)
+    temperatures, mole_fractions = [1200.0, 1400.0], [0.2, 0.4, 0.6]
+    wks = Workspace(dbf, ["CU", "MG", "VA"], ["LIQUID"], {v.N: 1, v.P: 101325, v.T: temperatures, v.X("MG"): mole_fractions})
+    datasets_db.insert({"components": ["CU", "MG", "VA"], "phases": ["LIQUID"], "output": "HM", "reference": "testing",
+                        "conditions": {"P": 101325, "T": temperatures, "X_MG": mole_fractions},
+                        "values": [wks.get("HM").tolist()]})
+    residuals = EquilibriumPropertyResidual(dbf, datasets_db, None, []).get_residuals([]).residuals
+    assert np.allclose(residuals, 0, atol=1e-6)
 
 
 def test_zpf_context_is_pickleable(datasets_db):

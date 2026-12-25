@@ -10,7 +10,7 @@ The response comes from pycalphad's ``EquilibriumSensitivities`` of the equilibr
 import logging
 import weakref
 from itertools import repeat
-from typing import Sequence
+from typing import Optional, Sequence
 
 import numpy as np
 from symengine import lambdify, oo, zoo
@@ -64,15 +64,15 @@ def _parameter_indices(phase_record, inputs: Sequence[str]) -> np.ndarray:
     return indices[key]
 
 
-def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Sequence[str]):
+def property_partials(phase_record, dof: Sequence[float], prop: str, inputs: Optional[Sequence[str]] = None):
     """
-    Partial derivatives of a phase's model property with respect to the named parameters, at the state variables and site
-    fractions ``dof``.
+    Partial derivatives of a phase's model property with respect to the named parameters (default: all, in the order of
+    their names), at the state variables and site fractions ``dof``.
 
     These are the derivatives of properties at a fixed configuration. Properties of a phase that
     relaxes in response to the parameters need ``ParameterGradient``.
     """
-    indices = _parameter_indices(phase_record, inputs)
+    indices = slice(None) if inputs is None else _parameter_indices(phase_record, inputs)
     num_params = len(phase_record.phase_record_factory.param_symbols)
     if num_params == 0:
         return np.zeros(0)
@@ -91,27 +91,14 @@ def _equilibrium(compsets, cur_conds, chemical_potentials) -> Equilibrium:
     return Equilibrium(list(compsets), problem, chemical_potentials, True)
 
 
-def chemical_potentials_are_determined(compsets, cur_conds, chemical_potentials) -> bool:
+def chemical_potentials_are_determined(equilibrium: Equilibrium) -> bool:
     """
     Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
     content in a ternary, or a single compound.
     """
-    sensitivities = _equilibrium(compsets, cur_conds, chemical_potentials).sensitivities()
+    sensitivities = equilibrium.sensitivities()
     num_present = len(sensitivities.problem.present_element_indices)
     return bool(np.all(np.isfinite(sensitivities.matrix)) and not np.any(sensitivities.undetermined[:num_present]))
-
-
-class DeterminedChemicalPotentials:
-    """Whether an equilibrium determines its chemical potentials (1) or not (0), as a computable property."""
-    implementation_units = ''
-    display_units = ''
-    shape = ()
-    display_name = 'DeterminedChemicalPotentials'
-
-    def compute_property(self, compsets, cur_conds, chemical_potentials):
-        if len(compsets) == 0 or np.any(np.isnan(chemical_potentials)):
-            return np.nan
-        return float(chemical_potentials_are_determined(compsets, cur_conds, np.asarray(chemical_potentials, dtype=np.float64)))
 
 
 # Properties that depend on the parameters only through the equilibrium they are computed at

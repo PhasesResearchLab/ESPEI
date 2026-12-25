@@ -358,9 +358,10 @@ def import_qualified_object(obj_path: str) -> Any:
 
 # TODO: Type[Model] should be updated to Type[ModelProtocol] when that exists
 def update_phase_record_parameters(phase_record_factory, parameters) -> None:
-    """Set the parameter values of the phase records of a PhaseRecordFactory."""
-    if parameters.size > 0:
-        phase_record_factory.param_values[:] = np.asarray(parameters, dtype=np.float64)
+    """Set the parameter values of the phase records of a PhaseRecordFactory, in the order of the names of the parameters."""
+    if np.size(parameters) != len(phase_record_factory.param_values):
+        raise ValueError(f'The phase records take {len(phase_record_factory.param_values)} parameters, got {np.size(parameters)}')
+    phase_record_factory.param_values[:] = parameters
 
 
 def get_model_dict(phase_models: dict) -> Dict[str, Type[Model]]:

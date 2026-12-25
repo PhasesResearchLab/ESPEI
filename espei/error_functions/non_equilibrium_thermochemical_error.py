@@ -23,7 +23,7 @@ from espei.parameter_selection.redlich_kister import calc_interaction_product
 from espei.phase_models import PhaseModelSpecification
 from espei.reference_states import _set_referenced_property
 from espei.typing import SymbolName
-from espei.utils import database_symbols_to_fit, PickleableTinyDB
+from espei.utils import database_symbols_to_fit, PickleableTinyDB, update_phase_record_parameters
 from .residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 
 _log = logging.getLogger(__name__)
@@ -285,7 +285,7 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
 def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfigurationCalculationData, parameters, jacobian=False) -> Residuals:
     """Property at the fixed configuration of each sample minus the data, their standard deviations and, with ``jacobian``, their Jacobian in the order of ``parameters``"""
     phase_record_factory = calc_data['phase_record_factory']
-    phase_record_factory.update_parameters(parameters)
+    update_phase_record_parameters(phase_record_factory, np.array([parameters[name] for name in sorted(parameters)]))
     phase_record = phase_record_factory[calc_data['phase_name']]
     values = np.zeros(len(calc_data['dof']))
     phase_record.prop_2d(values, calc_data['dof'], calc_data['output'].encode('utf-8'))

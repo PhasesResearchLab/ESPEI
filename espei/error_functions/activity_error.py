@@ -14,81 +14,28 @@ import numpy as np
 import numpy.typing as npt
 import tinydb
 from pycalphad import Database, Model, Workspace, variables as v
-from pycalphad.core.condition_rows import equilibrium_problem
-from pycalphad.core.global_minimization import global_equilibrium
-from pycalphad.core.grid import Grid
-from pycalphad.core.sampling import sample_phase_record
 from pycalphad.core.utils import filter_phases, unpack_species
 from pycalphad.plot.eqplot import _map_coord_to_variable
 
 from espei._parameter_sensitivities import ParameterGradient
 from espei.core_utils import ravel_conditions
+from espei.error_functions.point_equilibrium import PointEquilibrium, calculate_properties, point_equilibria
 from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
-from espei.utils import PickleableTinyDB, database_symbols_to_fit, update_phase_record_parameters
+from espei.utils import PickleableTinyDB, database_symbols_to_fit
 
 _log = logging.getLogger(__name__)
 
 CHEMICAL_POTENTIAL_STD_DEVIATION = 500  # J/mol
 
 
-class EquilibriumChemicalPotentials:
-    """
-    The chemical potential of a component at the global equilibrium of each point.
-
-    Only the energies depend on the values of the parameters, so the Models, the phase records, the starting grid and the
-    problem of each point are built once.
-
-    Parameters
-    ----------
-    dbf : Database
-    components : Sequence[str]
-    phases : Sequence[str]
-        Candidate phases. Phases that the components cannot form are left out.
-    model : dict[str, type[Model]] | None
-        Mapping of phase names to pycalphad Model classes.
-    symbols : Sequence[SymbolName]
-        Names of the fitted parameters.
-    component : str
-    points : Sequence[dict[v.StateVariable, float]]
-        The conditions of each point. All the points must have the same conditions, with any values.
-    """
-    def __init__(self, dbf: Database, components: Sequence[str], phases: Sequence[str], model: dict[str, type[Model]] | None,
-                 symbols: Sequence[SymbolName], component: str, points: Sequence[dict[v.StateVariable, float]]):
-        # The phase records take the names of the parameters from the Workspace, not their values
-        wks = Workspace(dbf, components, phases, points[0], models=model, parameters=dict.fromkeys(symbols, 0.0))
-        self.phase_records = wks.phase_record_factory
-        self.grid = Grid(self.phase_records, {name: sample_phase_record(self.phase_records[name]) for name in wks.phases})
-        self.points = []
-        for point in points:
-            wks.conditions = point
-            conditions = dict(wks.conditions.items())
-            self.points.append((conditions, equilibrium_problem(conditions, self.phase_records)))
-        self.chemical_potential = v.MU(component)
-        self.gradient = ParameterGradient([self.chemical_potential], symbols)
-        self._sorted_order = np.argsort(symbols)  # the phase records sort the parameters by name
-
-    def calculate(self, parameters: npt.NDArray, jacobian: bool = False) -> tuple[npt.NDArray, npt.NDArray | None]:
-        """
-        Return the chemical potential at each point and, with ``jacobian``, its derivatives with respect to the parameters,
-        shape (points, parameters). Both are NaN at a point without a converged equilibrium.
-        """
-        update_phase_record_parameters(self.phase_records, parameters[self._sorted_order])
-        chemical_potentials, gradients = [], []
-        for conditions, problem in self.points:
-            equilibrium = global_equilibrium([], problem, self.grid.at(problem.fixed_statevar_values))
-            state = (equilibrium.composition_sets if equilibrium.converged else [], conditions, equilibrium.chemical_potentials)
-            chemical_potentials.append(self.chemical_potential.compute_property(*state))
-            if jacobian:
-                gradients.append(self.gradient.compute_property(*state))
-        return np.concatenate(chemical_potentials), np.concatenate(gradients) if jacobian else None
-
-
 class ActivityData(NamedTuple):
     """The measured ``R*T*ln(activity)`` of a dataset, their standard deviations and the equilibria that they compare to."""
-    samples: EquilibriumChemicalPotentials
-    reference_state: EquilibriumChemicalPotentials
+    samples: list[PointEquilibrium]
+    reference_state: list[PointEquilibrium]  # one point
+    chemical_potential: v.ChemicalPotential
+    gradient: ParameterGradient
     measured: npt.NDArray
     scales: npt.NDArray
     reference: str
@@ -100,16 +47,21 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
     """
     Return the ActivityData of each activity dataset in the components.
 
-    The phases are the candidate phases of the equilibria of the samples, the symbols are the names of the parameters to
-    fit, and the data weight divides the standard deviation of every dataset.
+    The phases are the candidate phases of the equilibria of the samples, the symbols are the sorted names of the
+    parameters to fit, and the data weight divides the standard deviation of every dataset.
     """
+    def equilibria(components, phases, points):
+        # The phase records take the names of the parameters from the Workspace, not their values
+        wks = Workspace(dbf, components, phases, points[0], models=model, parameters=dict.fromkeys(symbols, 0.0))
+        return point_equilibria(wks, points)
+
     activity_datasets = datasets.search(
         (tinydb.where('output').test(lambda x: 'ACR' in x)) &
         (tinydb.where('components').test(lambda x: set(x).issubset(comps))))
 
     activity_data = []
     for ds in activity_datasets:
-        component = ds['output'].split('_')[1]
+        chemical_potential = v.MU(ds['output'].split('_')[1])
         activities = np.ravel(ds['values'])
         # Each value has its own mole fractions, which are at the same index in every composition condition
         conditions = {v.N: np.ones(activities.size)}
@@ -120,8 +72,9 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
         reference_state = ds['reference_state']
         reference_point = {v.N: 1, **{_map_coord_to_variable(name): value for name, value in reference_state['conditions'].items()}}
         activity_data.append(ActivityData(
-            EquilibriumChemicalPotentials(dbf, ds['components'], phases, model, symbols, component, points),
-            EquilibriumChemicalPotentials(dbf, ds['components'], reference_state['phases'], model, symbols, component, [reference_point]),
+            equilibria(ds['components'], phases, points),
+            equilibria(ds['components'], reference_state['phases'], [reference_point]),
+            chemical_potential, ParameterGradient([chemical_potential], symbols),
             float(v.R) * conditions[v.T] * np.log(activities),
             np.full(activities.shape, CHEMICAL_POTENTIAL_STD_DEVIATION / data_weight / ds.get('weight', 1.0)),
             ds.get('reference', '')))
@@ -129,14 +82,15 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
 
 
 def calculate_activity_residuals(activity_data: Sequence[ActivityData], parameters: npt.NDArray, jacobian: bool = False) -> Residuals:
-    """Return the residuals of all the activity data. The parameters and the columns of the Jacobian are in the order of the symbols of the data."""
+    """Return the residuals of all the activity data. The parameters and the columns of the Jacobian are in the order of their names."""
     dataset_residuals = []
     for data in activity_data:
-        chemical_potentials, gradients = data.samples.calculate(parameters, jacobian)
-        reference_potential, reference_gradient = data.reference_state.calculate(parameters, jacobian)
-        residuals = chemical_potentials - (data.measured + reference_potential)
+        properties = [data.chemical_potential, data.gradient] if jacobian else [data.chemical_potential]
+        samples = calculate_properties(data.samples, properties, parameters)
+        reference_state = calculate_properties(data.reference_state, properties, parameters)
+        residuals = np.ravel(samples[0]) - (data.measured + np.ravel(reference_state[0]))
         _log.debug('Chemical potential differences: %s, reference: %s', residuals, data.reference)
-        dataset_residuals.append(Residuals(residuals, data.scales, gradients - reference_gradient if jacobian else None))
+        dataset_residuals.append(Residuals(residuals, data.scales, np.squeeze(samples[1] - reference_state[1], axis=1) if jacobian else None))
     return concatenate_residuals(dataset_residuals, parameters.size, jacobian)
 
 
@@ -147,7 +101,7 @@ def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phas
     ``parameters`` maps the symbols to fit to their values and ``phase_models`` maps phase names to pycalphad Model
     classes. ``callables`` is not used.
     """
-    parameters = parameters if parameters is not None else {}
+    parameters = dict(sorted(parameters.items())) if parameters is not None else {}
     activity_data = get_activity_data(dbf, comps, phases, datasets, list(parameters), phase_models, data_weight)
     return gaussian_log_likelihood(calculate_activity_residuals(activity_data, np.array(list(parameters.values()), dtype=np.float64)))
 
@@ -173,10 +127,14 @@ class ActivityResidual(ResidualFunction):
         phases = sorted(filter_phases(database, unpack_species(database, comps), database.phases.keys()))
         if symbols_to_fit is None:
             symbols_to_fit = database_symbols_to_fit(database)
-        self.activity_data = get_activity_data(database, comps, phases, datasets, symbols_to_fit, model_dict, self.weight)
+        self.activity_data = get_activity_data(database, comps, phases, datasets, sorted(symbols_to_fit), model_dict, self.weight)
+        # parameters are given in the order of symbols_to_fit; the phase records sort them by name
+        self._sorted_order = np.argsort(symbols_to_fit)
+        self._unsorted_order = np.argsort(self._sorted_order)
 
     def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
-        return calculate_activity_residuals(self.activity_data, np.asarray(parameters, dtype=np.float64), jacobian)
+        residuals = calculate_activity_residuals(self.activity_data, np.asarray(parameters)[self._sorted_order], jacobian)
+        return residuals._replace(jacobian=residuals.jacobian[:, self._unsorted_order]) if jacobian else residuals
 
 
 residual_function_registry.register(ActivityResidual)
