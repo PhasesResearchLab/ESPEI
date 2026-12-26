@@ -4,21 +4,21 @@ Calculate error due to equilibrium thermochemical properties.
 
 import logging
 from itertools import product
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple, Type, Union
+from typing import Dict, List, NamedTuple, Optional, Sequence, Type, Union
 
 import numpy as np
 import numpy.typing as npt
 import tinydb
 from tinydb import where
-from scipy.stats import norm
 from pycalphad import Database, Model, ReferenceState, variables as v
 from pycalphad.core.utils import instantiate_models, filter_phases, unpack_species, unpack_condition
 from pycalphad import Workspace, as_property
 from pycalphad.property_framework import ComputableProperty
 
+from espei._parameter_sensitivities import ParameterGradient
 from espei.error_functions.non_equilibrium_thermochemical_error import PROPERTY_STD_DEVIATION
 from espei.error_functions.point_equilibrium import PointEquilibrium, calculate_properties, point_equilibria
-from espei.error_functions.residual_base import ResidualFunction, residual_function_registry
+from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit
@@ -30,6 +30,7 @@ class EqPropData(NamedTuple):
     """The values of a property at equilibrium in a dataset, their standard deviations and the equilibria that they compare to."""
     points: List[PointEquilibrium]
     output: ComputableProperty
+    gradient: ParameterGradient
     samples: npt.NDArray
     weight: npt.NDArray
     reference: str
@@ -95,7 +96,8 @@ def build_eqpropdata(data: tinydb.database.Document,
     std_deviation = PROPERTY_STD_DEVIATION.get(property_output, 1.0) / data_weight_dict.get(property_output, 1.0) / data.get('weight', 1.0)
 
     wks = Workspace(dbf, species, data_phases, points[0], models=models, parameters=parameters)
-    return EqPropData(point_equilibria(wks, points), as_property(output), samples, np.full(samples.shape, std_deviation), data.get('reference', ''))
+    return EqPropData(point_equilibria(wks, points), as_property(output), ParameterGradient([output], sorted(map(str, parameters))),
+                      samples, np.full(samples.shape, std_deviation), data.get('reference', ''))
 
 
 def get_equilibrium_thermochemical_data(dbf: Database, comps: Sequence[str],
@@ -152,11 +154,9 @@ def get_equilibrium_thermochemical_data(dbf: Database, comps: Sequence[str],
     return eq_thermochemical_data
 
 
-def calc_prop_differences(eqpropdata: EqPropData,
-                          parameters: np.ndarray,
-                          ) -> Tuple[np.ndarray, np.ndarray]:
+def calc_prop_differences(eqpropdata: EqPropData, parameters: np.ndarray, jacobian: bool = False) -> Residuals:
     """
-    Calculate differences between the expected and calculated values for a property
+    Return the differences between the calculated and the expected values of a property
 
     Parameters
     ----------
@@ -164,19 +164,14 @@ def calc_prop_differences(eqpropdata: EqPropData,
         Data corresponding to equilibrium calculations for a single datasets.
     parameters : np.ndarray
         Array of parameters to fit, in the order of their names.
-
-    Returns
-    -------
-    Tuple[np.ndarray, np.ndarray]
-        Pair of
-        * differences between the calculated property and expected property
-        * weights for this dataset
-
+    jacobian : bool
+        If True, also compute the derivatives of the differences with respect to the parameters.
     """
-    values, = calculate_properties(eqpropdata.points, [eqpropdata.output], parameters)
+    properties = [eqpropdata.output, eqpropdata.gradient] if jacobian else [eqpropdata.output]
+    values, *gradients = calculate_properties(eqpropdata.points, properties, parameters)
     differences = values - eqpropdata.samples
     _log.debug('Output: %s differences: %s, weights: %s, reference: %s', eqpropdata.output, differences, eqpropdata.weight, eqpropdata.reference)
-    return differences, eqpropdata.weight
+    return Residuals(differences, eqpropdata.weight, np.squeeze(gradients[0], axis=1) if jacobian else None)
 
 
 def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Sequence[EqPropData],
@@ -195,27 +190,12 @@ def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Seq
     Returns
     -------
     float
-        Sum of log-probability for all thermochemical data.
+        Sum of log-probability for all thermochemical data. NaN or infinite
+        differences are assumed calculation failures and give -inf.
 
     """
-    if len(eq_thermochemical_data) == 0:
-        return 0.0
-
-    differences = []
-    weights = []
-    for eqpropdata in eq_thermochemical_data:
-        diffs, wts = calc_prop_differences(eqpropdata, parameters)
-        if np.any(np.isinf(diffs) | np.isnan(diffs)):
-            # NaN or infinity are assumed calculation failures. If we are
-            # calculating log-probability, just bail out and return -infinity.
-            return -np.inf
-        differences.append(diffs)
-        weights.append(wts)
-
-    differences = np.concatenate(differences, axis=0)
-    weights = np.concatenate(weights, axis=0)
-    probs = norm(loc=0.0, scale=weights).logpdf(differences)
-    return np.sum(probs)
+    residuals = [calc_prop_differences(eqpropdata, parameters) for eqpropdata in eq_thermochemical_data]
+    return gaussian_log_likelihood(concatenate_residuals(residuals, np.size(parameters), jacobian=False))
 
 
 class EquilibriumPropertyResidual(ResidualFunction):
@@ -248,21 +228,13 @@ class EquilibriumPropertyResidual(ResidualFunction):
         self.property_data = get_equilibrium_thermochemical_data(database, comps, phases, datasets, model_dict, parameters, data_weight_dict=self.weight)
         # parameters are given in the order of symbols_to_fit; the phase records sort them by name
         self._sorted_order = np.argsort(symbols_to_fit)
+        self._unsorted_order = np.argsort(self._sorted_order)
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> Tuple[List[float], List[float]]:
-        parameters = np.asarray(parameters)[self._sorted_order]
-        residuals = []
-        weights = []
-        for data in self.property_data:
-            dataset_residuals, dataset_weights = calc_prop_differences(data, parameters)
-            residuals.extend(dataset_residuals.tolist())
-            weights.extend(dataset_weights.tolist())
-        return residuals, weights
-
-    def get_likelihood(self, parameters) -> float:
-        parameters = np.asarray(parameters)[self._sorted_order]
-        likelihood = calculate_equilibrium_thermochemical_probability(self.property_data, parameters)
-        return likelihood
+    def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
+        sorted_parameters = np.asarray(parameters)[self._sorted_order]
+        residuals = concatenate_residuals([calc_prop_differences(data, sorted_parameters, jacobian=jacobian) for data in self.property_data],
+                                          sorted_parameters.size, jacobian)
+        return residuals._replace(jacobian=residuals.jacobian[:, self._unsorted_order]) if jacobian else residuals
 
 
 residual_function_registry.register(EquilibriumPropertyResidual)

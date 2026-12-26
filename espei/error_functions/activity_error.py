@@ -16,11 +16,11 @@ import tinydb
 from pycalphad import Database, Model, Workspace, variables as v
 from pycalphad.core.utils import filter_phases, unpack_species
 from pycalphad.plot.eqplot import _map_coord_to_variable
-from scipy.stats import norm
 
+from espei._parameter_sensitivities import ParameterGradient
 from espei.core_utils import ravel_conditions
 from espei.error_functions.point_equilibrium import PointEquilibrium, calculate_properties, point_equilibria
-from espei.error_functions.residual_base import ResidualFunction, residual_function_registry
+from espei.error_functions.residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit
@@ -35,6 +35,7 @@ class ActivityData(NamedTuple):
     samples: list[PointEquilibrium]
     reference_state: list[PointEquilibrium]  # one point
     chemical_potential: v.ChemicalPotential
+    gradient: ParameterGradient
     measured: npt.NDArray
     scales: npt.NDArray
     reference: str
@@ -60,8 +61,9 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
 
     activity_data = []
     for ds in activity_datasets:
-        # Each value has its own mole fractions, which are at the same index in every composition condition
+        chemical_potential = v.MU(ds['output'].split('_')[1])
         activities = np.ravel(ds['values'])
+        # Each value has its own mole fractions, which are at the same index in every composition condition
         conditions = {v.N: np.ones(activities.size)}
         for name in sorted(ds['conditions'].keys() - {'P', 'T'}):
             conditions[v.P], conditions[v.T], conditions[_map_coord_to_variable(name)] = \
@@ -72,31 +74,24 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
         activity_data.append(ActivityData(
             equilibria(ds['components'], phases, points),
             equilibria(ds['components'], reference_state['phases'], [reference_point]),
-            v.MU(ds['output'].split('_')[1]),
+            chemical_potential, ParameterGradient([chemical_potential], symbols),
             float(v.R) * conditions[v.T] * np.log(activities),
             np.full(activities.shape, CHEMICAL_POTENTIAL_STD_DEVIATION / data_weight / ds.get('weight', 1.0)),
             ds.get('reference', '')))
     return activity_data
 
 
-def calculate_activity_residuals(activity_data: Sequence[ActivityData], parameters: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-    """Return the residuals of all the activity data and their standard deviations. The parameters are in the order of their names."""
-    residuals = []
+def calculate_activity_residuals(activity_data: Sequence[ActivityData], parameters: npt.NDArray, jacobian: bool = False) -> Residuals:
+    """Return the residuals of all the activity data. The parameters and the columns of the Jacobian are in the order of their names."""
+    dataset_residuals = []
     for data in activity_data:
-        samples, = calculate_properties(data.samples, [data.chemical_potential], parameters)
-        reference_state, = calculate_properties(data.reference_state, [data.chemical_potential], parameters)
-        dataset_residuals = np.ravel(samples) - (data.measured + np.ravel(reference_state))
-        _log.debug('Chemical potential differences: %s, reference: %s', dataset_residuals, data.reference)
-        residuals.append(dataset_residuals)
-    return np.concatenate([np.zeros(0)] + residuals), np.concatenate([np.zeros(0)] + [data.scales for data in activity_data])
-
-
-def activity_likelihood(activity_data: Sequence[ActivityData], parameters: npt.NDArray) -> float:
-    """Return the log-likelihood of the activity data, which is -inf if an equilibrium does not converge."""
-    residuals, scales = calculate_activity_residuals(activity_data, parameters)
-    if not np.all(np.isfinite(residuals)):
-        return -np.inf
-    return float(np.sum(norm.logpdf(residuals, loc=0, scale=scales)))
+        properties = [data.chemical_potential, data.gradient] if jacobian else [data.chemical_potential]
+        samples = calculate_properties(data.samples, properties, parameters)
+        reference_state = calculate_properties(data.reference_state, properties, parameters)
+        residuals = np.ravel(samples[0]) - (data.measured + np.ravel(reference_state[0]))
+        _log.debug('Chemical potential differences: %s, reference: %s', residuals, data.reference)
+        dataset_residuals.append(Residuals(residuals, data.scales, np.squeeze(samples[1] - reference_state[1], axis=1) if jacobian else None))
+    return concatenate_residuals(dataset_residuals, parameters.size, jacobian)
 
 
 def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0) -> float:
@@ -108,7 +103,7 @@ def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phas
     """
     parameters = dict(sorted(parameters.items())) if parameters is not None else {}
     activity_data = get_activity_data(dbf, comps, phases, datasets, list(parameters), phase_models, data_weight)
-    return activity_likelihood(activity_data, np.array(list(parameters.values()), dtype=np.float64))
+    return gaussian_log_likelihood(calculate_activity_residuals(activity_data, np.array(list(parameters.values()), dtype=np.float64)))
 
 
 class ActivityResidual(ResidualFunction):
@@ -135,13 +130,11 @@ class ActivityResidual(ResidualFunction):
         self.activity_data = get_activity_data(database, comps, phases, datasets, sorted(symbols_to_fit), model_dict, self.weight)
         # parameters are given in the order of symbols_to_fit; the phase records sort them by name
         self._sorted_order = np.argsort(symbols_to_fit)
+        self._unsorted_order = np.argsort(self._sorted_order)
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> tuple[list[float], list[float]]:
-        residuals, weights = calculate_activity_residuals(self.activity_data, np.asarray(parameters)[self._sorted_order])
-        return residuals.tolist(), weights.tolist()
-
-    def get_likelihood(self, parameters: npt.ArrayLike) -> float:
-        return activity_likelihood(self.activity_data, np.asarray(parameters)[self._sorted_order])
+    def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
+        residuals = calculate_activity_residuals(self.activity_data, np.asarray(parameters)[self._sorted_order], jacobian)
+        return residuals._replace(jacobian=residuals.jacobian[:, self._unsorted_order]) if jacobian else residuals
 
 
 residual_function_registry.register(ActivityResidual)

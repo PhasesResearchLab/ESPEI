@@ -33,7 +33,7 @@ def test_lnprob_calculates_multi_phase_probability_for_success(datasets_db):
 
     assert np.isreal(res)
     assert not np.isinf(res)
-    assert np.isclose(res, -31.30863054754, rtol=1e-6)
+    assert np.isclose(res, -31.3387872523, rtol=1e-6)
 
     # The purpose of this part is to test that the driving forces (and probability)
     # are different than the case of VV0001 = 10.
@@ -198,7 +198,7 @@ def test_lnprob_calculates_associate_tdb(datasets_db):
 
     assert np.isreal(res)
     assert not np.isinf(res)
-    assert np.isclose(res, -31.30863054754, rtol=1e-6)
+    assert np.isclose(res, -31.3387872523, rtol=1e-6)
 
     # The purpose of this part is to test that the driving forces (and probability)
     # are different than the case of VV0001 = 10.
