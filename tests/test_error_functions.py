@@ -723,9 +723,11 @@ def test_setting_up_context_with_custom_models(datasets_db):
     ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
 
     # Once we have data, the ErrorModel should be built and raise
-    datasets_db.insert(CU_MG_DATASET_ZPF_ZERO_ERROR)
-    with pytest.raises(ModelTestException):
-        ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
+    for dataset in (CU_MG_DATASET_ZPF_ZERO_ERROR, CU_MG_EXP_ACTIVITY):
+        datasets_db.truncate()
+        datasets_db.insert(dataset)
+        with pytest.raises(ModelTestException):
+            ctx = setup_context(dbf, datasets_db, phase_models=phase_models)
 
 
 def test_zpf_context_is_pickleable(datasets_db):
@@ -824,7 +826,60 @@ def test_zpf_error_hyperplane_with_null_phases(datasets_db):
     driving_forces, weights = calculate_zpf_driving_forces(zpf_data)
     flat_driving_forces = np.asarray(driving_forces).flatten()
     assert len(flat_driving_forces) == 2  # One for each vertex, HCP_A3 and CUMG2
-    assert np.allclose(flat_driving_forces, [-18.05883506, -780.50836135])
+    # HCP_A3 is stable at the hyperplane composition, so its largest driving force is zero
+    assert np.allclose(flat_driving_forces, [0.0, -780.50836135], atol=1e-6)
+
+
+def test_zpf_target_hyperplane_ignores_an_element_absent_from_a_vertex(datasets_db):
+    """
+    A vertex without an element tells nothing of the chemical potential of that element, so the target hyperplane takes
+    it from the vertices that have it, and the driving forces are finite
+    """
+    datasets_db.insert({
+        "components": ["A", "B", "C"], "phases": ["ALPHA", "BETA"], "output": "ZPF",
+        "conditions": {"P": 101325, "T": [600]},
+        "values": [[["ALPHA", ["B", "C"], [0.3, 0.0]], ["BETA", ["B", "C"], [0.6, 0.1]]]],
+        "reference": "testing",
+    })
+    dbf = Database(A_B_C_TWO_PHASE_TDB)
+    zpf_data = get_zpf_data(dbf, ["A", "B", "C"], ["ALPHA", "BETA"], datasets_db, {})
+    driving_forces, weights = calculate_zpf_driving_forces(zpf_data)
+    assert np.all(np.isfinite(np.asarray(driving_forces).flatten()))
+
+
+def test_zpf_residual_of_a_tie_line_of_a_pure_element(datasets_db):
+    """
+    Mg is absent from a tie-line of pure Cu in Cu-Mg, so FCC, the stable phase of pure Cu, sets the target hyperplane, and
+    the driving force of the liquid is minus the Gibbs energy of melting of Cu
+    """
+    datasets_db.insert({"components": ["CU", "MG"], "phases": ["FCC_A1", "LIQUID"], "output": "ZPF", "conditions": {"P": 101325, "T": 1300},
+                        "values": [[["LIQUID", ["MG"], [0.0]], ["FCC_A1", ["MG"], [None]]]], "reference": "Cu melts at 1357.77 K in the Database"})
+    residuals, _ = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    T = 1300
+    # GLIQCU - GHSERCU
+    melting = 12964.735 - 9.511904*T - 5.8489E-21*T**7
+    np.testing.assert_allclose(residuals, [-melting, 0], atol=1e-6)
+
+
+def test_zpf_vertex_of_a_phase_without_an_equilibrium(datasets_db):
+    """CUMG2 has no equilibrium off its stoichiometry, so its vertex has a NaN driving force and the likelihood is -inf"""
+    datasets_db.insert({**CU_MG_DATASET_ZPF_STOICH_COMPOUND, "values": [[["CUMG2", ["CU"], [0.3]], ["LIQUID", ["CU"], [None]]]]})
+    residual_func = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
+    assert np.isnan(residual_func.get_residuals(np.asarray([]))[0][0])
+    assert residual_func.get_likelihood(np.asarray([])) == -np.inf
+
+
+def test_zpf_vertex_with_undetermined_chemical_potentials(datasets_db):
+    """At the MG2NI vertex, CUMG2 and MG2NI both have two thirds Mg, so the equilibrium leaves the chemical potentials free and the vertex is not in the target hyperplane"""
+    datasets_db.insert({
+        "components": ["CU", "MG", "NI"], "phases": ["CUMG2", "MG2NI"], "output": "ZPF", "reference": "Gorsse2002",
+        "conditions": {"P": 101325, "T": 813},
+        "values": [[["MG2NI", ["MG", "NI"], [0.6666666667, 0.08081]], ["CUMG2", ["MG", "NI"], [None, None]]]],
+    })
+    residual_func = ZPFResidual(Database(CU_MG_NI_MG2_COMPOUNDS_TDB), datasets_db, phase_models=None, symbols_to_fit=['VV0000'])
+    residuals, _ = residual_func.get_residuals(np.array([15000.0]))
+    # a target hyperplane without vertices gives zero driving forces
+    np.testing.assert_array_equal(residuals, 0)
 
 
 def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db):

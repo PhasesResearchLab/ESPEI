@@ -62,7 +62,7 @@ datasets = load_datasets(recursive_glob("tutorials/cu-mg-example/input-data"))
 dbf = Database("tutorials/cu-mg-example/Cu-Mg-mcmc.tdb")
 comps = ["CU", "MG", "VA"]
 phases = list(dbf.phases.keys())
-conds = {v.P: 101325, v.T: (500, 1500, 10), v.X("MG"): (0, 1, 0.02)}
+conds = {v.N: 1, v.P: 101325, v.T: (500, 1500, 10), v.X("MG"): (0, 1, 0.02)}
 
 # plot the phase diagram and data
 ax = binplot(dbf, comps, phases, conds)

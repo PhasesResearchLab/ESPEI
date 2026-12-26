@@ -3,7 +3,7 @@ Calculate error due to equilibrium thermochemical properties.
 """
 
 import logging
-from collections import OrderedDict
+from itertools import product
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple, Type, Union
 
 import numpy as np
@@ -12,33 +12,27 @@ import tinydb
 from tinydb import where
 from scipy.stats import norm
 from pycalphad import Database, Model, ReferenceState, variables as v
-from pycalphad.core.utils import instantiate_models, filter_phases, extract_parameters, unpack_species, unpack_condition
-from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
+from pycalphad.core.utils import instantiate_models, filter_phases, unpack_species, unpack_condition
 from pycalphad import Workspace, as_property
+from pycalphad.property_framework import ComputableProperty
 
 from espei.error_functions.non_equilibrium_thermochemical_error import PROPERTY_STD_DEVIATION
+from espei.error_functions.point_equilibrium import PointEquilibrium, calculate_properties, point_equilibria
 from espei.error_functions.residual_base import ResidualFunction, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
-from espei.shadow_functions import update_phase_record_parameters
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit
 
 _log = logging.getLogger(__name__)
 
 
-EqPropData = NamedTuple('EqPropData', (('dbf', Database),
-                                       ('species', Sequence[v.Species]),
-                                       ('phases', Sequence[str]),
-                                       ('potential_conds', Dict[v.StateVariable, float]),
-                                       ('composition_conds', Sequence[Dict[v.X, float]]),
-                                       ('models', Dict[str, Model]),
-                                       ('params_keys', Dict[str, float]),
-                                       ('phase_record_factory', PhaseRecordFactory),
-                                       ('output', str),
-                                       ('samples', np.ndarray),
-                                       ('weight', np.ndarray),
-                                       ('reference', str),
-                                       ))
+class EqPropData(NamedTuple):
+    """The values of a property at equilibrium in a dataset, their standard deviations and the equilibria that they compare to."""
+    points: List[PointEquilibrium]
+    output: ComputableProperty
+    samples: npt.NDArray
+    weight: npt.NDArray
+    reference: str
 
 
 def build_eqpropdata(data: tinydb.database.Document,
@@ -69,7 +63,6 @@ def build_eqpropdata(data: tinydb.database.Document,
     """
     parameters = parameters if parameters is not None else {}
     data_weight_dict = data_weight_dict if data_weight_dict is not None else {}
-    params_keys, _ = extract_parameters(parameters)
 
     data_comps = list(set(data['components']).union({'VA'}))
     species = sorted(unpack_species(dbf, data_comps), key=str)
@@ -77,8 +70,6 @@ def build_eqpropdata(data: tinydb.database.Document,
     models = instantiate_models(dbf, species, data_phases, model=model, parameters=parameters)
     output = data['output']
     property_output = output.split('_')[0]  # property without _FORM, _MIX, etc.
-    samples = np.array(data['values']).flatten()
-    reference = data.get('reference', '')
 
     # Models are now modified in response to the data from this data
     # TODO: build a reference state MetaProperty with the reference state information, maybe just-in-time, below
@@ -90,29 +81,21 @@ def build_eqpropdata(data: tinydb.database.Document,
         for mod in models.values():
             mod.shift_reference_state(reference_states, dbf, output=(property_output,))
 
-    data['conditions'].setdefault('N', 1.0)  # Add default for N. Nothing else is supported in pycalphad anyway.
-    pot_conds = OrderedDict([(getattr(v, key), unpack_condition(data['conditions'][key])) for key in sorted(data['conditions'].keys()) if not key.startswith('X_')])
-    comp_conds = OrderedDict([(v.X(key[2:]), unpack_condition(data['conditions'][key])) for key in sorted(data['conditions'].keys()) if key.startswith('X_')])
+    conditions = {'N': 1.0, **data['conditions']}  # Nothing else is supported for N
+    potentials = {getattr(v, key): unpack_condition(conditions[key]) for key in sorted(conditions) if not key.startswith('X_')}
+    mole_fractions = {v.X(key[2:]): unpack_condition(conditions[key]) for key in sorted(conditions) if key.startswith('X_')}
+    # The values have the shape (P, T, compositions). The mole fractions of a composition are at the same index in every
+    # condition, and one component has one composition without conditions.
+    compositions = list(zip(*mole_fractions.values())) or [()]
+    points = [dict(zip([*potentials, *mole_fractions], potential_values + composition))
+              for potential_values in product(*potentials.values()) for composition in compositions]
+    samples = np.ravel(data['values'])
+    if len(points) != samples.size:
+        raise ValueError(f"The conditions give {len(points)} equilibria for {samples.size} values of {output} in the dataset {data.get('reference', '')}")
+    std_deviation = PROPERTY_STD_DEVIATION.get(property_output, 1.0) / data_weight_dict.get(property_output, 1.0) / data.get('weight', 1.0)
 
-    phase_record_factory = PhaseRecordFactory(dbf, species, {**pot_conds, **comp_conds}, models, parameters=parameters)
-
-    # Now we need to unravel the composition conditions
-    # (from Dict[v.X, Sequence[float]] to Sequence[Dict[v.X, float]]), since the
-    # composition conditions are only broadcast against the potentials, not
-    # each other. Each individual composition needs to be computed
-    # independently, since broadcasting over composition cannot be turned off
-    # in pycalphad.
-    if len(comp_conds) > 0:
-        rav_comp_conds = [OrderedDict(zip(comp_conds.keys(), pt_comps)) for pt_comps in zip(*comp_conds.values())]
-    else:
-        rav_comp_conds = [OrderedDict()]  # one component has one composition, with no X conditions
-
-    # Build weights, should be the same size as the values
-    total_num_calculations = len(rav_comp_conds)*np.prod([len(vals) for vals in pot_conds.values()])
-    dataset_weights = np.array(data.get('weight', 1.0)) * np.ones(total_num_calculations)
-    weights = (PROPERTY_STD_DEVIATION.get(property_output, 1.0)/data_weight_dict.get(property_output, 1.0)/dataset_weights).flatten()
-
-    return EqPropData(dbf, species, data_phases, pot_conds, rav_comp_conds, models, params_keys, phase_record_factory, output, samples, weights, reference)
+    wks = Workspace(dbf, species, data_phases, points[0], models=models, parameters=parameters)
+    return EqPropData(point_equilibria(wks, points), as_property(output), samples, np.full(samples.shape, std_deviation), data.get('reference', ''))
 
 
 def get_equilibrium_thermochemical_data(dbf: Database, comps: Sequence[str],
@@ -180,8 +163,7 @@ def calc_prop_differences(eqpropdata: EqPropData,
     eqpropdata : EqPropData
         Data corresponding to equilibrium calculations for a single datasets.
     parameters : np.ndarray
-        Array of parameters to fit. Must be sorted in the same symbol sorted
-        order used to create the PhaseRecords.
+        Array of parameters to fit, in the order of their names.
 
     Returns
     -------
@@ -191,37 +173,10 @@ def calc_prop_differences(eqpropdata: EqPropData,
         * weights for this dataset
 
     """
-    dbf = eqpropdata.dbf
-    species = eqpropdata.species
-    phases = eqpropdata.phases
-    pot_conds = eqpropdata.potential_conds
-    models = eqpropdata.models
-    phase_record_factory = eqpropdata.phase_record_factory
-    update_phase_record_parameters(phase_record_factory, parameters)
-    params_dict = OrderedDict(zip(map(str, eqpropdata.params_keys), parameters))
-    output = as_property(eqpropdata.output)
-    weights = np.array(eqpropdata.weight, dtype=np.float64)
-    samples = np.array(eqpropdata.samples, dtype=np.float64)
-    wks = Workspace(database=dbf, components=species, phases=phases, models=models, phase_record_factory=phase_record_factory, parameters=params_dict)
-
-    calculated_data = []
-    for comp_conds in eqpropdata.composition_conds:
-        cond_dict = OrderedDict(**pot_conds, **comp_conds)
-        wks.conditions = cond_dict
-        wks.parameters = params_dict  # these reset models and phase_record_factory through depends_on -> lose Model.shift_reference_state, etc.
-        wks.models = models
-        wks.phase_record_factory = phase_record_factory
-        vals = wks.get(output)
-        calculated_data.append(np.atleast_1d(vals))
-
-    # The values of a dataset have the shape (len(P), len(T), len(X)), so the composition is the last axis
-    calculated_data = np.array(calculated_data, dtype=np.float64).T.flatten()
-
-    assert calculated_data.shape == samples.shape, f"Calculated data shape {calculated_data.shape} does not match samples shape {samples.shape}"
-    assert calculated_data.shape == weights.shape, f"Calculated data shape {calculated_data.shape} does not match weights shape {weights.shape}"
-    differences = calculated_data - samples
-    _log.debug('Output: %s differences: %s, weights: %s, reference: %s', output, differences, weights, eqpropdata.reference)
-    return differences, weights
+    values, = calculate_properties(eqpropdata.points, [eqpropdata.output], parameters)
+    differences = values - eqpropdata.samples
+    _log.debug('Output: %s differences: %s, weights: %s, reference: %s', eqpropdata.output, differences, eqpropdata.weight, eqpropdata.reference)
+    return differences, eqpropdata.weight
 
 
 def calculate_equilibrium_thermochemical_probability(eq_thermochemical_data: Sequence[EqPropData],

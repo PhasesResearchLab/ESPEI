@@ -56,9 +56,6 @@ directory as `input-schema.yaml` and is validated in the
 -   `core_utils.py` are legacy utility functions that should be
     refactored out to be closer to individual modules and packages where
     they are used.
--   `shadow_functions.py` are core internals that are designed to be
-    fast, minimal versions of pycalphad\'s `calculate` and `equilibrium`
-    functions.
 
 ## Parameter selection
 
