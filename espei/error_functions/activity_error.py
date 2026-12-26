@@ -1,200 +1,128 @@
 """
 Calculate error due to measured activities.
 
-The residual function implemented in this module needs to exist because it is
-currently not possible to compute activity as a property via equilibrium
-calculations because as PyCalphad does not yet have a suitable notion of a
-reference state that could be used for equilibrium chemical potentials.
-
+The activity of a component is ``exp((MU - MU_ref)/(R*T))``, with the chemical potential of the component at the
+equilibrium of the sample, ``MU``, and at the equilibrium of the reference state, ``MU_ref``. The residual of an activity
+is the calculated ``MU - MU_ref`` minus the measured ``R*T*ln(activity)``.
 """
 
 import logging
-from typing import Dict, List, Optional, Tuple, Union
+from collections.abc import Sequence
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 import tinydb
-from pycalphad import Database, variables as v
-from pycalphad.plot.eqplot import _map_coord_to_variable
+from pycalphad import Database, Model, Workspace, variables as v
 from pycalphad.core.utils import filter_phases, unpack_species
+from pycalphad.plot.eqplot import _map_coord_to_variable
 from scipy.stats import norm
-from pycalphad import Workspace
 
 from espei.core_utils import ravel_conditions
+from espei.error_functions.point_equilibrium import PointEquilibrium, calculate_properties, point_equilibria
 from espei.error_functions.residual_base import ResidualFunction, residual_function_registry
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
-from espei.utils import database_symbols_to_fit, PickleableTinyDB
+from espei.utils import PickleableTinyDB, database_symbols_to_fit
 
 _log = logging.getLogger(__name__)
 
+CHEMICAL_POTENTIAL_STD_DEVIATION = 500  # J/mol
 
-def target_chempots_from_activity(component, target_activity, temperatures, wks_ref):
+
+class ActivityData(NamedTuple):
+    """The measured ``R*T*ln(activity)`` of a dataset, their standard deviations and the equilibria that they compare to."""
+    samples: list[PointEquilibrium]
+    reference_state: list[PointEquilibrium]  # one point
+    chemical_potential: v.ChemicalPotential
+    measured: npt.NDArray
+    scales: npt.NDArray
+    reference: str
+
+
+def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], datasets: PickleableTinyDB,
+                      symbols: Sequence[SymbolName] = (), model: dict[str, type[Model]] | None = None,
+                      data_weight: float = 1.0) -> list[ActivityData]:
     """
-    Return an array of experimental chemical potentials for the component
+    Return the ActivityData of each activity dataset in the components.
 
-    Parameters
-    ----------
-    component : str
-        Name of the component
-    target_activity : numpy.ndarray
-        Array of experimental activities
-    temperatures : numpy.ndarray
-        Ravelled array of temperatures (of same size as ``exp_activity``).
-    reference_result : xarray.Dataset
-        Dataset of the equilibrium reference state. Should contain a singe point calculation.
-
-    Returns
-    -------
-    numpy.ndarray
-        Array of experimental chemical potentials
+    The phases are the candidate phases of the equilibria of the samples, the symbols are the sorted names of the
+    parameters to fit, and the data weight divides the standard deviation of every dataset.
     """
-    # acr_i = exp((mu_i - mu_i^{ref})/(RT))
-    # so mu_i = R*T*ln(acr_i) + mu_i^{ref}
-    ref_chempot = wks_ref.get(v.MU(component))
-    exp_chem_pots = v.R * temperatures * np.log(target_activity) + ref_chempot
-    return exp_chem_pots
-
-
-# TODO: roll this function into ActivityResidual
-def calculate_activity_residuals(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0) -> Tuple[List[float], List[float]]:
-    """
-    Notes
-    -----
-    General procedure:
-    1. Get the datasets
-    2. For each dataset
-
-        a. Calculate reference state equilibrium
-        b. Calculate current chemical potentials
-        c. Find the target chemical potentials
-        d. Calculate error due to chemical potentials
-    """
-    std_dev = 500  # J/mol
-
-    if parameters is None:
-        parameters = {}
+    def equilibria(components, phases, points):
+        # The phase records take the names of the parameters from the Workspace, not their values
+        wks = Workspace(dbf, components, phases, points[0], models=model, parameters=dict.fromkeys(symbols, 0.0))
+        return point_equilibria(wks, points)
 
     activity_datasets = datasets.search(
         (tinydb.where('output').test(lambda x: 'ACR' in x)) &
         (tinydb.where('components').test(lambda x: set(x).issubset(comps))))
 
-    residuals = []
-    weights = []
+    activity_data = []
     for ds in activity_datasets:
-        acr_component = ds['output'].split('_')[1]  # the component of interest
-        # calculate the reference state equilibrium
-        ref = ds['reference_state']
-        # data_comps and data_phases ensures that we only do calculations on
-        # the subsystem of the system defining the data.
-        data_comps = ds['components']
-        data_phases = filter_phases(dbf, unpack_species(dbf, data_comps), candidate_phases=phases)
-        ref_conditions = {v.N: 1, **{_map_coord_to_variable(coord): val for coord, val in ref['conditions'].items()}}
-        wks_ref = Workspace(database=dbf, components=data_comps, phases=ref['phases'], conditions=ref_conditions, parameters=parameters)
-
-        # calculate current chemical potentials
-        # get the conditions
-        conditions = {}
-        # first make sure the conditions are paired
-        # only get the compositions, P and T are special cased
-        conds_list = [(cond, value) for cond, value in ds['conditions'].items() if cond not in ('P', 'T')]
-        # ravel the conditions
-        # we will ravel each composition individually, since they all must have the same shape
-        dataset_computed_chempots = []
-        dataset_weights = []
-        for comp_name, comp_x in conds_list:
-            P, T, X = ravel_conditions(ds['values'], ds['conditions']['P'], ds['conditions']['T'], comp_x)
-            conditions[v.P] = P
-            conditions[v.T] = T
-            conditions[_map_coord_to_variable(comp_name)] = X
-        # do the calculations
-        # we cannot currently turn broadcasting off, so we have to do equilibrium one by one
-        # invert the conditions dicts to make a list of condition dicts rather than a condition dict of lists
-        # assume now that the ravelled conditions all have the same size
-        conditions_list = [{c: conditions[c][i] for c in conditions.keys()} for i in range(len(conditions[v.T]))]
-        for conds in conditions_list:
-            wks_sample = Workspace(database=dbf, components=data_comps, phases=data_phases, conditions={v.N: 1, **conds}, parameters=parameters)
-            dataset_computed_chempots.append(wks_sample.get(v.MU(acr_component)))
-            dataset_weights.append(std_dev / data_weight / ds.get("weight", 1.0))
-
-        # calculate target chempots
-        dataset_activities = np.array(ds['values']).flatten()
-        dataset_target_chempots = target_chempots_from_activity(acr_component, dataset_activities, conditions[v.T], wks_ref)
-        dataset_residuals = (np.asarray(dataset_computed_chempots) - np.asarray(dataset_target_chempots, dtype=float)).tolist()
-        _log.debug('Data: %s, chemical potential difference: %s, reference: %s', dataset_activities, dataset_residuals, ds.get("reference", ""))
-        residuals.extend(dataset_residuals)
-        weights.extend(dataset_weights)
-    return residuals, weights
+        # Each value has its own mole fractions, which are at the same index in every composition condition
+        activities = np.ravel(ds['values'])
+        conditions = {v.N: np.ones(activities.size)}
+        for name in sorted(ds['conditions'].keys() - {'P', 'T'}):
+            conditions[v.P], conditions[v.T], conditions[_map_coord_to_variable(name)] = \
+                ravel_conditions(ds['values'], ds['conditions']['P'], ds['conditions']['T'], ds['conditions'][name])
+        points = [dict(zip(conditions, values)) for values in zip(*conditions.values())]
+        reference_state = ds['reference_state']
+        reference_point = {v.N: 1, **{_map_coord_to_variable(name): value for name, value in reference_state['conditions'].items()}}
+        activity_data.append(ActivityData(
+            equilibria(ds['components'], phases, points),
+            equilibria(ds['components'], reference_state['phases'], [reference_point]),
+            v.MU(ds['output'].split('_')[1]),
+            float(v.R) * conditions[v.T] * np.log(activities),
+            np.full(activities.shape, CHEMICAL_POTENTIAL_STD_DEVIATION / data_weight / ds.get('weight', 1.0)),
+            ds.get('reference', '')))
+    return activity_data
 
 
-# TODO: roll this function into ActivityResidual
+def calculate_activity_residuals(activity_data: Sequence[ActivityData], parameters: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    """Return the residuals of all the activity data and their standard deviations. The parameters are in the order of their names."""
+    residuals = []
+    for data in activity_data:
+        samples, = calculate_properties(data.samples, [data.chemical_potential], parameters)
+        reference_state, = calculate_properties(data.reference_state, [data.chemical_potential], parameters)
+        dataset_residuals = np.ravel(samples) - (data.measured + np.ravel(reference_state))
+        _log.debug('Chemical potential differences: %s, reference: %s', dataset_residuals, data.reference)
+        residuals.append(dataset_residuals)
+    return np.concatenate([np.zeros(0)] + residuals), np.concatenate([np.zeros(0)] + [data.scales for data in activity_data])
+
+
+def activity_likelihood(activity_data: Sequence[ActivityData], parameters: npt.NDArray) -> float:
+    """Return the log-likelihood of the activity data, which is -inf if an equilibrium does not converge."""
+    residuals, scales = calculate_activity_residuals(activity_data, parameters)
+    if not np.all(np.isfinite(residuals)):
+        return -np.inf
+    return float(np.sum(norm.logpdf(residuals, loc=0, scale=scales)))
+
+
 def calculate_activity_error(dbf, comps, phases, datasets, parameters=None, phase_models=None, callables=None, data_weight=1.0) -> float:
     """
-    Return the sum of square error from activity data
+    Return the log-likelihood of the activity data, which is -inf if an equilibrium does not converge.
 
-    Parameters
-    ----------
-    dbf : pycalphad.Database
-        Database to consider
-    comps : list
-        List of active component names
-    phases : list
-        List of phases to consider
-    datasets : espei.utils.PickleableTinyDB
-        Datasets that contain single phase data
-    parameters : dict
-        Dictionary of symbols that will be overridden in pycalphad.equilibrium
-    phase_models : dict
-        Phase models to pass to pycalphad calculations
-    callables : dict
-        Callables to pass to pycalphad
-    data_weight : float
-        Weight for standard deviation of activity measurements, dimensionless.
-        Corresponds to the standard deviation of differences in chemical
-        potential in typical measurements of activity, in J/mol.
-
-    Returns
-    -------
-    float
-        A single float of the likelihood
-
-
+    ``parameters`` maps the symbols to fit to their values and ``phase_models`` maps phase names to pycalphad Model
+    classes. ``callables`` is not used.
     """
-    residuals, weights = calculate_activity_residuals(dbf, comps, phases, datasets, parameters=parameters, phase_models=phase_models, callables=callables, data_weight=data_weight)
-    likelihood = np.sum(norm(0, scale=weights).logpdf(residuals))
-    if np.isnan(likelihood):
-        # TODO: revisit this case and evaluate whether it is resonable for NaN
-        # to show up here. When this comment was written, the test
-        # test_subsystem_activity_probability would trigger a NaN.
-        return -np.inf
-    return likelihood
+    parameters = dict(sorted(parameters.items())) if parameters is not None else {}
+    activity_data = get_activity_data(dbf, comps, phases, datasets, list(parameters), phase_models, data_weight)
+    return activity_likelihood(activity_data, np.array(list(parameters.values()), dtype=np.float64))
 
 
-# TODO: the __init__ method should pre-compute Model and PhaseRecord objects
-#       similar to the other residual functions, which will be much more performant.
-# TODO: it seems possible (likely?) that "global" callables that were used
-#       previously could be incorrect if there are activity datasets with
-#       different sets of active components. Usually models, callables, and
-#       phase records are tied 1:1 with a set of components. For now, callables
-#       will never be built, but this will almost certainly cause a performance
-#       regression. Model will also not be pre-built so we can properly use
-#       custom user models
 class ActivityResidual(ResidualFunction):
     def __init__(
         self,
         database: Database,
         datasets: PickleableTinyDB,
-        phase_models: Union[PhaseModelSpecification, None],
-        symbols_to_fit: Optional[List[SymbolName]] = None,
-        weight: Optional[Dict[str, float]] = None,
+        phase_models: PhaseModelSpecification | None,
+        symbols_to_fit: list[SymbolName] | None = None,
+        weight: dict[str, float] | None = None,
         ):
         super().__init__(database, datasets, phase_models, symbols_to_fit, weight)
 
-        if weight is not None:
-            self.weight = weight.get("ACR", 1.0)
-        else:
-            self.weight = 1.0
-
+        self.weight = weight.get("ACR", 1.0) if weight is not None else 1.0
         if phase_models is not None:
             comps = sorted(phase_models.components)
             model_dict = phase_models.get_model_dict()
@@ -204,24 +132,16 @@ class ActivityResidual(ResidualFunction):
         phases = sorted(filter_phases(database, unpack_species(database, comps), database.phases.keys()))
         if symbols_to_fit is None:
             symbols_to_fit = database_symbols_to_fit(database)
-        self._symbols_to_fit = symbols_to_fit
+        self.activity_data = get_activity_data(database, comps, phases, datasets, sorted(symbols_to_fit), model_dict, self.weight)
+        # parameters are given in the order of symbols_to_fit; the phase records sort them by name
+        self._sorted_order = np.argsort(symbols_to_fit)
 
-        self._activity_likelihood_kwargs = {
-            "dbf": database, "comps": comps, "phases": phases, "datasets": datasets,
-            "phase_models": model_dict,
-            "callables": None,
-            "data_weight": self.weight,
-        }
+    def get_residuals(self, parameters: npt.ArrayLike) -> tuple[list[float], list[float]]:
+        residuals, weights = calculate_activity_residuals(self.activity_data, np.asarray(parameters)[self._sorted_order])
+        return residuals.tolist(), weights.tolist()
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> Tuple[List[float], List[float]]:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        residuals, weights = calculate_activity_residuals(parameters=parameters, **self._activity_likelihood_kwargs)
-        return residuals, weights
-
-    def get_likelihood(self, parameters: npt.NDArray) -> float:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        likelihood = calculate_activity_error(parameters=parameters, **self._activity_likelihood_kwargs)
-        return likelihood
+    def get_likelihood(self, parameters: npt.ArrayLike) -> float:
+        return activity_likelihood(self.activity_data, np.asarray(parameters)[self._sorted_order])
 
 
 residual_function_registry.register(ActivityResidual)

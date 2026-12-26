@@ -16,19 +16,21 @@ composition conditions to calculate chemical potentials at.
 
 import logging
 from dataclasses import dataclass
-from typing import Sequence, Dict, Any, Union, List, Tuple, Type, Optional
+from functools import cache, partial
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Type, Union
 
 import numpy as np
 from numpy.typing import ArrayLike
 from pycalphad import Database, Model, Workspace, variables as v
-from pycalphad.property_framework import IsolatedPhase
 from pycalphad.core.composition_set import CompositionSet
 from pycalphad.core.compset_refinement import refine
 from pycalphad.core.condition_rows import equilibrium_problem
+from pycalphad.core.constants import COMPOSITION_RESOLUTION
+from pycalphad.core.equilibrium_system import Equilibrium
 from pycalphad.core.grid import Grid
+from pycalphad.core.minimizer import local_equilibrium
 from pycalphad.core.problem import EquilibriumProblem
-from pycalphad.core.sampling import sample_phase_record
-from pycalphad.core.utils import filter_phases, instantiate_models, unpack_species
+from pycalphad.core.utils import filter_phases, instantiate_models, potential_sum, unpack_species
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
 from scipy.stats import norm
 import tinydb
@@ -36,31 +38,35 @@ import tinydb
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit, update_phase_record_parameters
+from .point_equilibrium import PointEquilibrium, starting_grid
 from .residual_base import ResidualFunction, residual_function_registry
 
 _log = logging.getLogger(__name__)
 
 
-@dataclass
+HYPERPLANE = '__HYPERPLANE__'  # The name of a vertex that is a composition of the system rather than a phase
+
+
+@dataclass(eq=False)
 class RegionVertex:
     phase_name: str
     composition: ArrayLike  # 1D of size (number nonvacant pure elements)
     comp_conds: Dict[v.X, float]
-    phase_record_factory: PhaseRecordFactory
-    has_missing_comp_cond: bool
-    configurations: Optional[np.ndarray] = None  # The starting grid of the phase, for its largest driving force
+    grid: Grid  # The starting grid of the phase alone, or of all the phases for a __HYPERPLANE__ vertex
+    equilibrium: Optional[PointEquilibrium]  # The equilibrium of the grid at the composition, None for an unknown composition
+
+    @property
+    def has_missing_comp_cond(self) -> bool:
+        return self.equilibrium is None
 
 @dataclass
 class PhaseRegion:
-    hyperplane_vertices: Sequence[RegionVertex]  # Vertices used to estimate the target hyperplane
-    vertices: Sequence[RegionVertex]  # Vertices to compute driving forces
+    hyperplane_vertices: List[RegionVertex]  # Vertices used to estimate the target hyperplane
+    vertices: List[RegionVertex]  # Vertices to compute driving forces
     potential_conds: Dict[v.StateVariable, float]
-    species: Sequence[v.Species]
-    phases: Sequence[str]
-    models: Dict[str, Model]
-    problem: EquilibriumProblem  # The problem of the potential conditions, for the largest driving forces
+    problem: EquilibriumProblem  # The problem of the potential conditions and the absent elements (_absent_elements)
 
-    def eq_str(self):
+    def __str__(self):
         phase_compositions = ', '.join(f'{vtx.phase_name}: {vtx.comp_conds}' for vtx in self.vertices)
         return f"conds: ({self.potential_conds}), comps: ({phase_compositions})"
 
@@ -69,6 +75,38 @@ def _disordered_phase(dbf: Database, phase_name: str) -> Optional[str]:
     """Return the disordered phase of an order-disorder model that can disorder, which is the energy of its disordered configurations, otherwise None."""
     hints = dbf.phases[phase_name].model_hints
     return None if hints.get('never_disorder') else hints.get('disordered_phase')
+
+
+def _vertex_phase(dbf: Database, phase_name: str, flag: Sequence[str]) -> str:
+    """Return the phase that gives the energy of a vertex, which is the disordered phase if the vertex has the flag "disordered"."""
+    if list(flag) != ["disordered"]:
+        return phase_name
+    disordered_phase = _disordered_phase(dbf, phase_name)
+    if disordered_phase is None:
+        raise ValueError(f'{phase_name} is "disordered" in a ZPF dataset, but it has no disordered phase that it can disorder to')
+    return disordered_phase
+
+
+def _vertex_composition(comp_conds: Dict[v.X, float], pure_elements: Sequence[str]) -> np.ndarray:
+    """Composition of the pure elements, with unknown mole fractions as NaN and the dependent element by mass balance (N=1)."""
+    composition = np.array([comp_conds.get(v.X(el)) for el in pure_elements], dtype=np.float64)
+    if np.isnan(composition).sum() == 1:
+        composition[np.isnan(composition)] = 1 - np.nansum(composition)
+    return composition
+
+
+def _absent_elements(vertices: Sequence[RegionVertex], elements: Sequence[str], models: Dict[str, Model]) -> List[str]:
+    """
+    The elements that no vertex of known composition holds, where the phase of one of these vertices can hold the element,
+    e.g. Ni in a tie-line of the Cu-Mg liquid in a Cu-Mg-Ni dataset. A vertex whose phase cannot hold an element (CUMG2
+    for Ni) does not show if the element is in the phase region. A __HYPERPLANE__ vertex is a composition of the system,
+    which can hold every element.
+    """
+    known = [vtx for vtx in vertices if not vtx.has_missing_comp_cond]
+    def can_hold(phase_name, element):
+        return phase_name not in models or any(element in species.constituents for sublattice in models[phase_name].constituents for species in sublattice)
+    return [el for idx, el in enumerate(elements)
+            if all(vtx.composition[idx] < COMPOSITION_RESOLUTION for vtx in known) and any(can_hold(vtx.phase_name, el) for vtx in known)]
 
 
 def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], datasets: PickleableTinyDB, parameters: Dict[str, float], model: Optional[Dict[str, Type[Model]]] = None):
@@ -104,68 +142,74 @@ def get_zpf_data(dbf: Database, comps: Sequence[str], phases: Sequence[str], dat
     desired_data = datasets.search((tinydb.where('output') == 'ZPF') &
                                    (tinydb.where('components').test(lambda x: set(x).issubset(comps))) &
                                    (tinydb.where('phases').test(lambda x: set(x).issubset(modeled_phases))))
-
-    zpf_data = []  # 1:1 correspondence with each dataset
-    for data in desired_data:
-        current_wks = wks.copy()
-        data_comps = list(set(data['components']).union({'VA'}))
-        pure_elements = sorted(set(data_comps) - {'VA'})
-        all_regions = data['values']
-        conditions = data['conditions']
-        current_wks.components = data_comps
-        current_wks.conditions = conditions
-        current_wks.phases = phases
-        # The system's phases, and the disordered phases of the dataset's phases for their disordered phase compositions
-        model_phases = set(current_wks.phases) | {_disordered_phase(dbf, name) or name for name in data['phases']}
-        models = instantiate_models(dbf, current_wks.components, sorted(model_phases), model=model, parameters=current_wks.parameters)
-        phase_record_factory = PhaseRecordFactory(dbf, current_wks.components, current_wks.conditions, models, parameters=current_wks.parameters)
-        phase_regions = []
-        # Each phase_region is one set of phases in equilibrium (on a tie-line),
-        # e.g. [["ALPHA", ["B"], [0.25]], ["BETA", ["B"], [0.5]]]
-        for idx, phase_region in enumerate(all_regions):
-            # Conditions are one value for the dataset or one value for each phase region
-            pot_conds = {getattr(v, key): float(np.atleast_1d(value)[idx if np.size(value) > 1 else 0]) for key, value in conditions.items()}
-            pot_conds.setdefault(v.N, 1.0) # Add v.N condition, if missing
-            # Extract all the phases and compositions from the tie-line points
-            vertices = []
-            hyperplane_vertices = []
-            for phase_name, components, fractions, *flag in phase_region:
-                comp_conds = dict(zip(map(v.X, map(str.upper, components)), fractions))
-                if flag == ["disordered"]:
-                    if _disordered_phase(dbf, phase_name) is None:
-                        raise ValueError(f'{phase_name} is "disordered" in values[{idx}] of the ZPF dataset "{data.get("reference", "")}", but it has no disordered phase that it can disorder to')
-                    phase_name = _disordered_phase(dbf, phase_name)
-                # Composition of the pure elements, with unknown mole fractions as NaN and the dependent element by mass balance (N=1)
-                composition = np.array([comp_conds.get(v.X(el)) for el in pure_elements], dtype=np.float64)
-                if np.isnan(composition).sum() == 1:
-                    composition[np.isnan(composition)] = 1 - np.nansum(composition)
-                vtx = RegionVertex(phase_name, composition, comp_conds, phase_record_factory, bool(np.any(np.isnan(composition))))
-                if vtx.has_missing_comp_cond and phase_name in models:
-                    vtx.configurations = sample_phase_record(phase_record_factory[phase_name])
-                # TODO: should maybe have different types of RegionVertex that are semantic for __HYPERPLANE__, known phase composition, unknown phase composition
-                if phase_name.upper() == '__HYPERPLANE__':
-                    hyperplane_vertices.append(vtx)
-                else:
-                    vertices.append(vtx)
-            if len(hyperplane_vertices) == 0:
-                # Define the hyperplane at the vertices of the ZPF points
-                hyperplane_vertices = vertices
-            region = PhaseRegion(hyperplane_vertices, vertices, pot_conds, current_wks.components, current_wks.phases, models,
-                                 equilibrium_problem(pot_conds, phase_record_factory))
-            phase_regions.append(region)
-
-        data_dict = {
-            'weight': data.get('weight', 1.0),
-            'phase_regions': phase_regions,
-            'dataset_reference': data.get('reference', ''),
-            'dbf': dbf,  # TODO: not ideal to ship databases across the wire, but we can accept it for now.
-            'parameter_dict': parameters
-        }
-        zpf_data.append(data_dict)
-    return zpf_data
+    return [_build_dataset(data, dbf, phases, parameters, model) for data in desired_data]  # 1:1 correspondence with each dataset
 
 
-def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np.ndarray) -> np.ndarray:
+def _build_dataset(data: tinydb.database.Document, dbf: Database, phases: Sequence[str], parameters: Dict[str, float],
+                   model: Optional[Dict[str, Type[Model]]]) -> Dict[str, Any]:
+    """Return the data dictionary of a ZPF dataset."""
+    components = sorted(set(data['components']) | {'VA'})
+    conditions = {getattr(v, key): value for key, value in data['conditions'].items()}
+    active_phases = filter_phases(dbf, unpack_species(dbf, components), phases)
+    # The system's phases, and the disordered phases of the dataset's phases for their disordered phase compositions
+    model_phases = set(active_phases) | {_disordered_phase(dbf, name) or name for name in data['phases']}
+    models = instantiate_models(dbf, components, sorted(model_phases), model=model, parameters=parameters)
+    phase_record_factory = PhaseRecordFactory(dbf, components, conditions, models, parameters=parameters)
+    wks = Workspace(dbf, components, active_phases, models=models, phase_record_factory=phase_record_factory, parameters=parameters)
+    grid_of = cache(partial(starting_grid, phase_record_factory))
+    phase_regions = []
+    # Each phase_region is one set of phases in equilibrium (on a tie-line),
+    # e.g. [["ALPHA", ["B"], [0.25]], ["BETA", ["B"], [0.5]]]
+    for idx, phase_region in enumerate(data['values']):
+        # Conditions are one value for the dataset or one value for each phase region
+        potential_conds = {key: float(np.atleast_1d(value)[idx if np.size(value) > 1 else 0]) for key, value in conditions.items()}
+        phase_regions.append(_build_region(phase_region, {v.N: 1.0, **potential_conds}, dbf, wks, grid_of))
+    return {
+        'weight': data.get('weight', 1.0),
+        'phase_regions': phase_regions,
+        'dataset_reference': data.get('reference', ''),
+        'phase_record_factory': phase_record_factory,
+    }
+
+
+def _build_region(phase_region: Sequence, potential_conds: Dict[v.StateVariable, float], dbf: Database, wks: Workspace,
+                  grid_of: Callable[..., Grid]) -> PhaseRegion:
+    """Return the PhaseRegion of the phase compositions of a tie-line, where ``grid_of(*phases)`` is the starting grid of the phases."""
+    pure_elements = wks.phase_record_factory.nonvacant_elements
+
+    def build_vertex(phase_name, phases, comp_conds):
+        grid = grid_of(*phases)
+        composition = _vertex_composition(comp_conds, pure_elements)
+        known = not np.any(np.isnan(composition))
+        return RegionVertex(phase_name, composition, comp_conds, grid, PointEquilibrium(wks, grid, {**comp_conds, **potential_conds}) if known else None)
+
+    vertices, hyperplane_vertices = [], []
+    for phase_name, components, fractions, *flag in phase_region:
+        comp_conds = dict(zip(map(v.X, map(str.upper, components)), fractions))
+        if phase_name.upper() == HYPERPLANE:
+            hyperplane_vertices.append(build_vertex(HYPERPLANE, wks.phases, comp_conds))
+        else:
+            phase_name = _vertex_phase(dbf, phase_name, flag)
+            vertices.append(build_vertex(phase_name, [phase_name], comp_conds))
+    absent = _absent_elements(hyperplane_vertices + vertices, pure_elements, wks.phase_record_factory.models)
+    if len(hyperplane_vertices) == 0:
+        # The global equilibria at the compositions of the vertices define the hyperplane
+        hyperplane_vertices = [build_vertex(HYPERPLANE, wks.phases, vtx.comp_conds) for vtx in vertices]
+    problem = equilibrium_problem({**potential_conds, **{v.X(el): 0 for el in absent}}, wks.phase_record_factory)
+    return PhaseRegion(hyperplane_vertices, vertices, potential_conds, problem)
+
+
+def chemical_potentials_are_determined(equilibrium: Equilibrium) -> bool:
+    """
+    Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
+    content in a ternary, or a single compound.
+    """
+    sensitivities = equilibrium.sensitivities()
+    num_present = len(sensitivities.problem.present_element_indices)
+    return bool(np.all(np.isfinite(sensitivities.matrix)) and not np.any(sensitivities.undetermined[:num_present]))
+
+
+def estimate_hyperplane(phase_region: PhaseRegion, equilibria: Dict[RegionVertex, Equilibrium]) -> np.ndarray:
     """
     Calculate the chemical potentials for the target hyperplane, one vertex at a time
 
@@ -173,91 +217,84 @@ def estimate_hyperplane(phase_region: PhaseRegion, dbf: Database, parameters: np
     -----
     This takes just *one* set of phase equilibria, a phase region, e.g. a dataset point of
     [['FCC_A1', ['CU'], [0.1]], ['LAVES_C15', ['CU'], [0.3]]]
-    and calculates the chemical potentials given all the phases possible at the
-    given compositions. Then the average chemical potentials of each end point
-    are taken as the target hyperplane for the given equilibria.
+    and the equilibria of its hyperplane vertices of known composition, which
+    are the global equilibria of all the phases at the compositions of the
+    vertices. Then the average chemical potentials of each end point are taken
+    as the target hyperplane for the given equilibria. An equilibrium that does
+    not converge or does not determine its chemical potentials is not in the
+    average.
+
+    The chemical potential of an element that is absent from the phase region
+    (``_absent_elements``) is -inf, as in pycalphad, so the driving forces are those
+    of the subsystem without the element.
 
     """
-    target_hyperplane_chempots = []
-    species = phase_region.species
-    phases = phase_region.phases
-    models = phase_region.models
-    param_keys = list(models.values())[0]._parameters_arg
-    parameters_dict = dict(zip(sorted(map(str, param_keys)), parameters))
-    for vertex in phase_region.hyperplane_vertices:
-        update_phase_record_parameters(vertex.phase_record_factory, parameters)
-        cond_dict = {**vertex.comp_conds, **phase_region.potential_conds}
-        if vertex.has_missing_comp_cond:
-            # This composition is unknown -- it doesn't contribute to hyperplane estimation
-            pass
-        else:
-            # Extract chemical potential hyperplane from multi-phase calculation
-            # Note that we consider all phases in the system, not just ones in this tie region
-            wks = Workspace(database=dbf, components=species, phases=phases, models=models, phase_record_factory=vertex.phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
-            # TODO: active_pure_elements should be replaced with wks.components when wks.components no longer includes phase constituent Species
-            active_pure_elements = [list(x.constituents.keys()) for x in species]
-            active_pure_elements = sorted(set(el.upper() for constituents in active_pure_elements for el in constituents) - {"VA"})
-            MU_values = [wks.get(v.MU(comp)) for comp in active_pure_elements]
-            num_phases = np.sum(wks.eq.Phase.squeeze() != '')
-            Y_values = wks.eq.Y.squeeze()
-            # TODO: we need better detection for equilibria low-rank composition
-            # subspaces of the composition space of interest.
-            # This one covers stoichiometric phases, but would fail to capture
-            # two stoichiometric phases in a ternary or a single phase
-            # pseudo-binary in a ternary (and higher order generalizations).
-            no_internal_dof = np.all((np.isclose(Y_values, 1.)) | np.isnan(Y_values))
-            if (num_phases == 1) and no_internal_dof and len(active_pure_elements) > 1:
-                _log.trace("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has underdetermined chemical potentials and will not be considered in the target hyperplane", vertex.phase_name, vertex.comp_conds, phase_region.eq_str())
-                target_hyperplane_chempots.append(np.full_like(MU_values, np.nan))
-            else:
-                if np.any(np.isnan(MU_values)):
-                    _log.info("The equilibrium computed at the vertex for %s with composition conditions %s in the phase region %s has NaN chemical potentials %s", vertex.phase_name, vertex.comp_conds, phase_region.eq_str(), np.asarray(MU_values))
-                target_hyperplane_chempots.append(MU_values)
-    target_hyperplane_mean_chempots = np.nanmean(target_hyperplane_chempots, axis=0, dtype=np.float64)
-    return target_hyperplane_mean_chempots
+    determined = [equilibria[vertex] for vertex in phase_region.hyperplane_vertices if vertex in equilibria
+                  and equilibria[vertex].converged and chemical_potentials_are_determined(equilibria[vertex])]
+    if len(determined) == 0:
+        _log.trace('No vertex determines the target hyperplane of the phase region %s', phase_region)
+        return np.full(phase_region.problem.num_elements, np.nan)
+    absent = np.isin(np.arange(phase_region.problem.num_elements), phase_region.problem.absent_element_indices)
+    # An element absent from a vertex has the chemical potential -inf, which does not determine the chemical potential of
+    # the element in the phase region, unless the element is absent from the phase region too
+    chempots = np.array([equilibrium.chemical_potentials for equilibrium in determined])
+    chempots[np.isneginf(chempots) & ~absent] = np.nan
+    return np.nanmean(chempots, axis=0)
 
 
-def largest_driving_force(phase_record, configurations: np.ndarray, problem: EquilibriumProblem, state_variables: np.ndarray,
-                          chemical_potentials: np.ndarray) -> Tuple[float, CompositionSet]:
+def largest_driving_force(grid: Grid, problem: EquilibriumProblem, chemical_potentials: np.ndarray) -> float:
     """
-    The largest driving force of a phase to the hyperplane of the chemical potentials, and the composition set of the
-    phase there. The driving force is at the minimum of G - mu.N that pycalphad refines from the configuration with the
-    largest driving force.
+    The largest driving force of the phase of a grid to the hyperplane of the chemical potentials. The driving force is at
+    the minimum of G - mu.N that pycalphad refines from the configuration with the largest driving force. A configuration
+    that holds an absent element of the problem has no driving force.
     """
-    phase_name = phase_record.phase_name
-    grid = Grid({phase_name: phase_record}, {phase_name: configurations}).at(state_variables)
+    grid = grid.at(problem.fixed_statevar_values)
+    (phase_name, phase_record), = grid.phase_records.items()
     points = grid.phase_slices[phase_name]
-    best = points.start + np.argmax(grid.compositions[points] @ chemical_potentials - grid.energies[points])
+    compositions = grid.compositions[points]
+    holds_absent = compositions[:, np.asarray(problem.absent_element_indices)].sum(axis=1) > COMPOSITION_RESOLUTION
+    driving_forces = compositions @ problem.internal_potentials(chemical_potentials) - grid.energies[points]
+    best = points.start + np.argmax(np.where(holds_absent, -np.inf, driving_forces))
     compset = CompositionSet(phase_record)
-    compset.update(grid.site_fractions[best, :phase_record.phase_dof], 1.0, state_variables)
-    return refine(compset, problem, chemical_potentials), compset
+    compset.update(grid.site_fractions[best, :phase_record.phase_dof], 1.0, grid.state_variables)
+    return refine(compset, problem, chemical_potentials)
 
 
-def driving_force_to_hyperplane(target_hyperplane_chempots: np.ndarray,
-                                phase_region: PhaseRegion, dbf: Database, parameter_dict, vertex: RegionVertex,
-                                parameters: np.ndarray) -> Tuple[float,List[float]]:
-    """Calculate the integrated driving force between the current hyperplane and target hyperplane.
+def driving_force_to_hyperplane(target_hyperplane: np.ndarray, phase_region: PhaseRegion, vertex: RegionVertex,
+                                equilibrium: Optional[Equilibrium]) -> float:
     """
-    species = phase_region.species
-    models = phase_region.models
-    param_keys = list(models.values())[0]._parameters_arg
-    parameters_dict = dict(zip(sorted(map(str, param_keys)), parameters))
-    current_phase = vertex.phase_name
-    cond_dict = {**phase_region.potential_conds, **vertex.comp_conds}
-    phase_record_factory = vertex.phase_record_factory
-    update_phase_record_parameters(phase_record_factory, parameters)
+    Calculate the driving force from the phase of a vertex to the target hyperplane.
+
+    The driving force is NaN if the phase has no equilibrium at the composition of the vertex.
+    """
     if vertex.has_missing_comp_cond:
         # Without the phase composition, the driving force is the largest driving force of the phase.
         # Can happen if one of the composition conditions is unknown or if the phase is
         # stoichiometric and the user did not specify a valid phase composition.
-        state_variables = np.array([cond_dict[sv] for sv in phase_record_factory.state_variables], dtype=np.float64)
-        driving_force, _ = largest_driving_force(phase_record_factory[current_phase], vertex.configurations, phase_region.problem,
-                                                 state_variables, np.asarray(target_hyperplane_chempots, dtype=np.float64))
-    else:
-        wks = Workspace(database=dbf, components=species, phases=current_phase, models=models, phase_record_factory=phase_record_factory, conditions=cond_dict, parameters=parameters_dict)
-        constrained_energy = wks.get(IsolatedPhase(current_phase,wks=wks)('GM'))
-        driving_force = np.dot(np.squeeze(target_hyperplane_chempots), vertex.composition) - constrained_energy
-    return driving_force
+        return largest_driving_force(vertex.grid, phase_region.problem, target_hyperplane)
+    if not equilibrium.converged:
+        return np.nan
+    # One composition set, also where the phase alone has a miscibility gap
+    isolated_phase = local_equilibrium(equilibrium.composition_sets[:1], equilibrium.problem)
+    if not isolated_phase.converged:
+        return np.nan
+    compset, = isolated_phase.composition_sets
+    return float(potential_sum(target_hyperplane, vertex.composition) - compset.energy)
+
+
+def _region_driving_forces(phase_region: PhaseRegion) -> List[float]:
+    """
+    Driving forces of the vertices of a phase region.
+
+    They are zero if the vertices do not determine the target hyperplane, and NaN for a vertex whose phase has no
+    equilibrium at the composition of the vertex.
+    """
+    vertices = phase_region.hyperplane_vertices + phase_region.vertices
+    equilibria = {vertex: vertex.equilibrium.solve() for vertex in vertices if not vertex.has_missing_comp_cond}
+    target_hyperplane = estimate_hyperplane(phase_region, equilibria)
+    if np.any(np.isnan(target_hyperplane)):
+        return [0.0] * len(phase_region.vertices)
+    return [driving_force_to_hyperplane(target_hyperplane, phase_region, vertex, equilibria.get(vertex)) for vertex in phase_region.vertices]
 
 
 def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
@@ -295,31 +332,16 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
     driving_forces = []
     weights = []
     for data in zpf_data:
+        update_phase_record_parameters(data['phase_record_factory'], parameters)
         data_driving_forces = []
-        data_weights = []
-        weight = data['weight']
-        dataset_ref = data['dataset_reference']
-        # for the set of phases and corresponding tie-line verticies in equilibrium
         for phase_region in data['phase_regions']:
-            # 1. Calculate the average multiphase hyperplane
-            eq_str = phase_region.eq_str()
-            target_hyperplane = estimate_hyperplane(phase_region, data['dbf'], parameters)
-            if np.any(np.isnan(target_hyperplane)):
-                _log.debug('NaN target hyperplane. Equilibria: (%s), driving force: 0.0, reference: %s.', eq_str, dataset_ref)
-                data_driving_forces.extend([0]*len(phase_region.vertices))
-                data_weights.extend([weight]*len(phase_region.vertices))
-                continue
-            # 2. Calculate the driving force to that hyperplane for each vertex
-            for vertex in phase_region.vertices:
-                driving_force = driving_force_to_hyperplane(target_hyperplane, phase_region, data['dbf'], data['parameter_dict'], vertex, parameters)
-                if np.isinf(driving_force) and short_circuit:
-                    _log.debug('Equilibria: (%s), current phase: %s, hyperplane: %s, driving force: %s, reference: %s. Short circuiting.', eq_str, vertex.phase_name, target_hyperplane, driving_force, dataset_ref)
-                    return [[np.inf]], [[np.inf]]
-                data_driving_forces.append(driving_force)
-                data_weights.append(weight)
-                _log.debug('Equilibria: (%s), current phase: %s, hyperplane: %s, driving force: %s, reference: %s', eq_str, vertex.phase_name, target_hyperplane, driving_force, dataset_ref)
+            region_driving_forces = _region_driving_forces(phase_region)
+            _log.debug('Equilibria: (%s), driving forces: %s, reference: %s', phase_region, region_driving_forces, data['dataset_reference'])
+            if short_circuit and np.any(np.isinf(region_driving_forces)):
+                return [[np.inf]], [[np.inf]]
+            data_driving_forces.extend(region_driving_forces)
         driving_forces.append(data_driving_forces)
-        weights.append(data_weights)
+        weights.append([data['weight']] * len(data_driving_forces))
     return driving_forces, weights
 
 
