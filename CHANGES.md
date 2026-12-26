@@ -4,13 +4,13 @@
 
 ### Improvements
 
-- The largest driving force of a phase at a ZPF vertex without a known composition is refined by pycalphad from the starting grid of the phase, so it is the maximum and not the best point of a sample. `espei.shadow_functions` is removed, because pycalphad removes the private functions that it used. An element with no amount in a ZPF phase region has the chemical potential -inf, as in pycalphad ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
-- `ActivityResidual`, `ZPFResidual` and `EquilibriumPropertyResidual` set up their equilibria once, and an evaluation only solves them, without a pycalphad Workspace. Activity residuals are about 15x faster, ZPF residuals 2.5x and equilibrium property residuals 5x ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Support PyCalphad's new core and remove `espei.shadow_functions`. The driving force of a ZPF vertex of unknown composition is the refined maximum driving force of its phase instead of the largest driving force of a sample of the phase ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- `ActivityResidual`, `ZPFResidual`, and `EquilibriumPropertyResidual` prepare their equilibria once instead of at every evaluation. Activity residuals are about 15x faster, ZPF residuals 2.5x, and equilibrium property residuals 5x ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 
 ### Bug fixes
 
-- Fix `ActivityResidual` using the default pycalphad Model for phases with a custom `model` in the phase models ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
-- Fix ZPF target hyperplanes that included the arbitrary chemical potentials of equilibria that do not determine them, e.g. CuMg2 and Mg2Ni, which both have two thirds Mg, in Cu-Mg-Ni. Such equilibria are no longer in the target hyperplane ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Fix `ActivityResidual` ignoring the custom `model` of phases in the phase models ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Fix ZPF target hyperplanes that included equilibria with undetermined chemical potentials, e.g. CuMg2 and Mg2Ni in Cu-Mg-Ni ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 - Fix endmembers given as `L` parameters in the input database, e.g. `L(FCC_A1,CU:VA;0)`. ESPEI added the lattice stability as a second Gibbs energy of the endmember, and `_FORM` data raised an error when the SER endmember was an `L` parameter. ESPEI now reads `G` and `L` as one parameter type, as Thermo-Calc does ([\@bocklund](https://github.com/bocklund) - [issue 324](https://github.com/phasesresearchlab/espei/issues/324))
 
 ## 0.10.0 (2026-12-15)
