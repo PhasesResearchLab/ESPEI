@@ -5,10 +5,15 @@
     "url": "dev/"
   },
   {
-    "name": "0.10.0 (latest)",
-    "version": "0.10.0",
-    "url": "0.10.0/",
+    "name": "0.10.1 (latest)",
+    "version": "0.10.1",
+    "url": "0.10.1/",
     "preferred": true
+  },
+  {
+    "name": "0.10.0",
+    "version": "0.10.0",
+    "url": "0.10.0/"
   },
   {
     "name": "0.9.1",
