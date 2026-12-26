@@ -13,6 +13,10 @@
 - Fix ZPF target hyperplanes that included equilibria with undetermined chemical potentials, e.g. CuMg2 and Mg2Ni in Cu-Mg-Ni ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 - Fix endmembers given as `L` parameters in the input database, e.g. `L(FCC_A1,CU:VA;0)`. ESPEI added the lattice stability as a second Gibbs energy of the endmember, and `_FORM` data raised an error when the SER endmember was an `L` parameter. ESPEI now reads `G` and `L` as one parameter type, as Thermo-Calc does ([\@bocklund](https://github.com/bocklund) - [issue 324](https://github.com/phasesresearchlab/espei/issues/324))
 
+### Dependencies
+
+- Require pycalphad 0.13 or later ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+
 ## 0.10.0 (2026-12-15)
 
 ### Improvements
