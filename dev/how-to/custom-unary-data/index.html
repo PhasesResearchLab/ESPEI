@@ -104,9 +104,9 @@ div.csl-indent {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-50eb5b89b0de81519140945548e2bba6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-33caf9f06d7a7578dc5696749f89b891.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-50eb5b89b0de81519140945548e2bba6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-88f8c6eaba71b1d0045981cf4c599ce8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-6aca67f78cdf0fc0f2c98e1bef339da1.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-88f8c6eaba71b1d0045981cf4c599ce8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -359,7 +359,7 @@ window.Quarto = {
       <img src="../../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../../">ESPEI v0.10.1.dev1+ge2ff91c12</a> 
+      <a href="../../">ESPEI v0.10.1.dev2+g8a909ca63</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -457,14 +457,14 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../how-to/recipes/mcmc-parameter-traces/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MCMC Parameter Trace Plots</span></a>
+  <a href="../../how-to/recipes/mcmc-corner-plots/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MCMC Corner Plots</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../how-to/recipes/mcmc-corner-plots/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MCMC Corner Plots</span></a>
+  <a href="../../how-to/recipes/mcmc-parameter-traces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MCMC Parameter Trace Plots</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -940,7 +940,7 @@ window.Quarto = {
 <ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-1-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-1" role="tab" aria-controls="tabset-1-1" aria-selected="true" href="" aria-current="page">Python</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-2" role="tab" aria-controls="tabset-1-2" aria-selected="false" href="">Shell</a></li></ul>
 <div class="tab-content">
 <div id="tabset-1-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-1-1-tab">
-<div id="e26024c6" class="cell" data-execution_count="1">
+<div id="0426ae96" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei <span class="im">import</span> generate_parameters</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.datasets <span class="im">import</span> load_datasets, recursive_glob</span>
@@ -971,52 +971,55 @@ window.Quarto = {
 </div>
 </div>
 <p>The generated database (<code>Cu-Mg.tdb</code> from the shell) has <code>GHSERCU</code> and the Cu lattice stabilities from <code>custom_refstate.py</code>, and Mg from SGTE91. The Gibbs energy of CuMg<sub>2</sub> is fit relative to them:</p>
-<div id="73981280" class="cell" data-execution_count="2">
+<div id="323e6aee" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(dbf.to_string(fmt<span class="op">=</span><span class="st">"tdb"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-$ Date: 2026-12-16 17:14
+$ Date: 2026-12-26 05:11
 $ Components: CU, MG
 $ Phases: CUMG2, FCC_A1, HCP_A3, LIQUID
-$ Generated by runner (pycalphad 0.12.1)
+$ Generated by runner (pycalphad 0.13.0)
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 
 ELEMENT CU FCC_A1 63.546 5004.1 33.15 !
 ELEMENT MG HCP_A3 24.305 4998.0 32.671 !
 
 
-FUNCTION GFCCCU 1 GHSERCU; 10000 N !
-FUNCTION GFCCMG 298.15 2600+GHSERMG-0.9*T; 3000.0 N !
-FUNCTION GHCPCU 0.01 -10441.4393392344+16.1968683846*T*LOG(-1.0 +
-   EXP(290.9421/T))+8.7685671186*T*LOG(-1.0 + EXP(155.1404/T))
-  -0.00121182291077191*T**(2)-0.321147237334052*T
-  -3.38438862938597E-07*T**(3); 298.15 Y -7170.458-24.112392*T*LOG(T)
-  -0.00265684*T**(2)+52478*T**(-1)+130.685235*T+1.29223E-07*T**(3); 1357.77 Y
-   -12942.0252504739+3.64167E+29*T**(-9)+184.003828*T-31.38*T*LOG(T); 3200.0
-   N !
+FUNCTION GFCCCU 1.0 GHSERCU; 10000.0 N !
+FUNCTION GFCCMG 298.15 2600 +GHSERMG -0.9*T; 3000.0 N !
+FUNCTION GHCPCU 0.01 -10441.4393392344 +16.1968683846*T*LOG(-1.0
+  +EXP(290.9421*T**(-1))) +8.7685671186*T*LOG(-1.0 +EXP(155.1404*T**(-1)))
+  -0.00121182291077191*T**(2) -0.321147237334052*T
+  -3.38438862938597E-07*T**(3); 298.15 Y -7170.458 -24.112392*T*LOG(T)
+  -0.00265684*T**(2) +52478*T**(-1) +130.685235*T +1.29223E-07*T**(3);
+  1357.77 Y -12942.0252504739 +3.64167E+29*T**(-9) +184.003828*T
+  -31.38*T*LOG(T); 3200.0 N !
 FUNCTION GHCPMG 298.15 GHSERMG; 3000.0 N !
-FUNCTION GHSERCU 0.01 -11038.0904080745+16.1968683846*T*LOG(-1.0 +
-   EXP(290.9421/T))+8.7685671186*T*LOG(-1.0 + EXP(155.1404/T))
+FUNCTION GHSERCU 0.01 -11038.0904080745 +16.1968683846*T*LOG(-1.0
+  +EXP(290.9421*T**(-1))) +8.7685671186*T*LOG(-1.0 +EXP(155.1404*T**(-1)))
   -0.0010514335*T**(2); 103.57591 Y -11042.8822142647
-  +16.1968683846*T*LOG(-1.0 + EXP(290.9421/T))+8.7685671186*T*LOG(-1.0 +
-   EXP(155.1404/T))-0.13879113947248*T*LOG(T)+0.000288560900942072*T**(2)
-  +0.574637617323048*T-2.15621953171362E-06*T**(3); 210.33309 Y
-   -11002.7543747764-2.20049706600083*T+16.1968683846*T*LOG(-1.0 +
-   EXP(290.9421/T))+8.7685671186*T*LOG(-1.0 + EXP(155.1404/T))
-  +0.4335558862135*T*LOG(T)-0.002432585*T**(2); 1357.77 Y -12730.2995781851
-  +7.42232714807953E+28*T**(-9)+183.555483717662*T-31.38*T*LOG(T); 3200.0 N !
-FUNCTION GHSERMG 298.15 -8367.34-26.1849782*T*LOG(T)+0.0004858*T**(2)
-  +78950*T**(-1)+143.675547*T-1.393669E-06*T**(3); 923.0 Y -14130.185
-  +1.038192E+28*T**(-9)+204.716215*T-34.3088*T*LOG(T); 3000.0 N !
-FUNCTION GLIQCU 0.01 2379.36422209194+16.1968683846*T*LOG(-1.0 +
-   EXP(290.9421/T))+8.7685671186*T*LOG(-1.0 + EXP(155.1404/T))
-  -0.00121066539331185*T**(2)-10.033338832193*T-3.40056501515466E-07*T**(3);
-   298.15 Y 5650.32106235287-24.112392*T*LOG(T)-0.00265684*T**(2)
-  +52478*T**(-1)+120.973331*T+1.29223E-07*T**(3)-5.8489E-21*T**(7); 1357.77 Y
-   409.498458129716+173.881484*T-31.38*T*LOG(T); 3200.0 N !
-FUNCTION GLIQMG 298.15 8202.243+GHSERMG-8.83693*T-8.0176E-20*T**(7); 923.0 Y
-   -5439.869+195.324057*T-34.3088*T*LOG(T); 3000.0 N !
-FUNCTION VV0000 1 -39600.0; 10000 N !
+  +16.1968683846*T*LOG(-1.0 +EXP(290.9421*T**(-1))) +8.7685671186*T*LOG(-1.0
+  +EXP(155.1404*T**(-1))) -0.13879113947248*T*LOG(T)
+  +0.000288560900942072*T**(2) +0.574637617323048*T
+  -2.15621953171362E-06*T**(3); 210.33309 Y -11002.7543747764
+  -2.20049706600083*T +16.1968683846*T*LOG(-1.0 +EXP(290.9421*T**(-1)))
+  +8.7685671186*T*LOG(-1.0 +EXP(155.1404*T**(-1))) +0.4335558862135*T*LOG(T)
+  -0.002432585*T**(2); 1357.77 Y -12730.2995781851
+  +7.42232714807953E+28*T**(-9) +183.555483717662*T -31.38*T*LOG(T); 3200.0 N
+  !
+FUNCTION GHSERMG 298.15 -8367.34 -26.1849782*T*LOG(T) +0.0004858*T**(2)
+  +78950*T**(-1) +143.675547*T -1.393669E-06*T**(3); 923.0 Y -14130.185
+  +1.038192E+28*T**(-9) +204.716215*T -34.3088*T*LOG(T); 3000.0 N !
+FUNCTION GLIQCU 0.01 2379.36422209194 +16.1968683846*T*LOG(-1.0
+  +EXP(290.9421*T**(-1))) +8.7685671186*T*LOG(-1.0 +EXP(155.1404*T**(-1)))
+  -0.00121066539331185*T**(2) -10.033338832193*T
+  -3.40056501515466E-07*T**(3); 298.15 Y 5650.32106235287 -24.112392*T*LOG(T)
+  -0.00265684*T**(2) +52478*T**(-1) +120.973331*T +1.29223E-07*T**(3)
+  -5.8489E-21*T**(7); 1357.77 Y 409.498458129716 +173.881484*T
+  -31.38*T*LOG(T); 3200.0 N !
+FUNCTION GLIQMG 298.15 8202.243 +GHSERMG -8.83693*T -8.0176E-20*T**(7); 923.0
+  Y -5439.869 +195.324057*T -34.3088*T*LOG(T); 3000.0 N !
+FUNCTION VV0000 1.0 -39600.0; 10000.0 N !
 
 TYPE_DEFINITION % SEQ * !
 DEFINE_SYSTEM_DEFAULT ELEMENT 2 !
@@ -1039,43 +1042,49 @@ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 $                                     CU                                     $
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 
-PARAMETER G(FCC_A1,CU;0) 1 GFCCCU; 10000 N !
-PARAMETER G(HCP_A3,CU;0) 1 GHCPCU; 10000 N !
-PARAMETER G(LIQUID,CU;0) 1 GLIQCU; 10000 N !
+PARAMETER G(FCC_A1,CU;0) 1.0 GFCCCU; 10000.0 N !
+PARAMETER G(HCP_A3,CU;0) 1.0 GHCPCU; 10000.0 N !
+PARAMETER G(LIQUID,CU;0) 1.0 GLIQCU; 10000.0 N !
 
 
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 $                                     MG                                     $
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 
-PARAMETER G(FCC_A1,MG;0) 1 GFCCMG; 10000 N !
-PARAMETER G(HCP_A3,MG;0) 1 GHCPMG; 10000 N !
-PARAMETER G(LIQUID,MG;0) 1 GLIQMG; 10000 N !
+PARAMETER G(FCC_A1,MG;0) 1.0 GFCCMG; 10000.0 N !
+PARAMETER G(HCP_A3,MG;0) 1.0 GHCPMG; 10000.0 N !
+PARAMETER G(LIQUID,MG;0) 1.0 GLIQMG; 10000.0 N !
 
 
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 $                                   CU-MG                                    $
 $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 
-PARAMETER G(CUMG2,CU:MG;0) 1 2*GHSERMG+VV0000+GHSERCU; 10000 N !
+PARAMETER G(CUMG2,CU:MG;0) 1.0 2*GHSERMG +VV0000 +GHSERCU; 10000.0 N !
 </code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>/home/runner/work/ESPEI/ESPEI/.venv/lib/python3.13/site-packages/pycalphad/io/tdb.py:629: UserWarning: Ignoring that functions LN and EXP of an expression other than the product of a number, names and one power cannot be represented in TDB compatibility mode. Got: log(-1.0 + exp(290.9421/T))
+  warnings.warn(f'Ignoring that {message[0].lower()}{message[1:]}')
+/home/runner/work/ESPEI/ESPEI/.venv/lib/python3.13/site-packages/pycalphad/io/tdb.py:629: UserWarning: Ignoring that functions LN and EXP of an expression other than the product of a number, names and one power cannot be represented in TDB compatibility mode. Got: log(-1.0 + exp(155.1404/T))
+  warnings.warn(f'Ignoring that {message[0].lower()}{message[1:]}')</code></pre>
 </div>
 </div>
 <p>The Cu description starts at 0.01 K, while SGTE91 is only valid above 298.15 K:</p>
-<div id="dfdeb639" class="cell" data-execution_count="3">
+<div id="771807e8" class="cell" data-execution_count="3">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad <span class="im">import</span> calculate</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>dbf_sgte91 <span class="op">=</span> generate_parameters(phase_models, datasets, <span class="st">"SGTE91"</span>, <span class="st">"linear"</span>)</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots()</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> db, label, T_min <span class="kw">in</span> [(dbf, <span class="st">"Bocklund2019"</span>, <span class="dv">1</span>), (dbf_sgte91, <span class="st">"SGTE91"</span>, <span class="fl">298.15</span>)]:</span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    res <span class="op">=</span> calculate(db, [<span class="st">"CU"</span>], <span class="st">"FCC_A1"</span>, N<span class="op">=</span><span class="dv">1</span>, P<span class="op">=</span><span class="dv">101325</span>, T<span class="op">=</span>(T_min, <span class="dv">1357</span>, <span class="dv">1</span>), output<span class="op">=</span><span class="st">"CPM"</span>)</span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    ax.plot(res.T, res.CPM.squeeze(), label<span class="op">=</span>label)</span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>ax.<span class="bu">set</span>(xlabel<span class="op">=</span><span class="st">"Temperature (K)"</span>, ylabel<span class="op">=</span><span class="st">"Heat capacity (J/mol-K)"</span>, title<span class="op">=</span><span class="st">"FCC_A1 Cu"</span>)</span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>ax.legend()</span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>fig.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad <span class="im">import</span> calculate</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>dbf_sgte91 <span class="op">=</span> generate_parameters(phase_models, datasets, <span class="st">"SGTE91"</span>, <span class="st">"linear"</span>)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots()</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> db, label, T_min <span class="kw">in</span> [(dbf, <span class="st">"Bocklund2019"</span>, <span class="dv">1</span>), (dbf_sgte91, <span class="st">"SGTE91"</span>, <span class="fl">298.15</span>)]:</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>    res <span class="op">=</span> calculate(db, [<span class="st">"CU"</span>], <span class="st">"FCC_A1"</span>, N<span class="op">=</span><span class="dv">1</span>, P<span class="op">=</span><span class="dv">101325</span>, T<span class="op">=</span>(T_min, <span class="dv">1357</span>, <span class="dv">1</span>), output<span class="op">=</span><span class="st">"CPM"</span>)</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>    ax.plot(res.T, res.CPM.squeeze(), label<span class="op">=</span>label)</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>ax.<span class="bu">set</span>(xlabel<span class="op">=</span><span class="st">"Temperature (K)"</span>, ylabel<span class="op">=</span><span class="st">"Heat capacity (J/mol-K)"</span>, title<span class="op">=</span><span class="st">"FCC_A1 Cu"</span>)</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>ax.legend()</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>fig.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-display">
 <div>
