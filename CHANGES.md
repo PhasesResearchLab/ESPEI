@@ -6,6 +6,10 @@
 
 - The largest driving force of a phase at a ZPF vertex without a known composition is refined by pycalphad from the starting grid of the phase, so it is the maximum and not the best point of a sample. `espei.shadow_functions` is removed, because pycalphad removes the private functions that it used ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 
+### Bug fixes
+
+- Fix endmembers given as `L` parameters in the input database, e.g. `L(FCC_A1,CU:VA;0)`. ESPEI added the lattice stability as a second Gibbs energy of the endmember, and `_FORM` data raised an error when the SER endmember was an `L` parameter. ESPEI now reads `G` and `L` as one parameter type, as Thermo-Calc does ([\@bocklund](https://github.com/bocklund) - [issue 324](https://github.com/phasesresearchlab/espei/issues/324))
+
 ## 0.10.0 (2026-12-15)
 
 ### Improvements
