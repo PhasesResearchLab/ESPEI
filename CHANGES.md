@@ -1,21 +1,26 @@
 # Release Notes
 
-## Unreleased
+## 0.10.1 (2026-12-26)
 
 ### Improvements
 
-- Support PyCalphad's new core and remove `espei.shadow_functions`. The driving force of a ZPF vertex of unknown composition is the refined maximum driving force of its phase instead of the largest driving force of a sample of the phase ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
-- `ActivityResidual`, `ZPFResidual`, and `EquilibriumPropertyResidual` prepare their equilibria once instead of at every evaluation. Activity residuals are about 15x faster, ZPF residuals 2.5x, and equilibrium property residuals 5x ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- `ActivityResidual`, `ZPFResidual`, and `EquilibriumPropertyResidual` use the new core of PyCalphad 0.13 and prepare their equilibrium calculations once instead of at every evaluation. Compared with ESPEI 0.10.0 and PyCalphad 0.12.1, computing the likelihood is about 15x faster for activity data, about 2.5x faster for ZPF data, and about 5x faster for equilibrium property data ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- In ZPF data, the driving force of a phase with a `null` phase composition is the maximum driving force of the phase, which PyCalphad refines from the grid point with the largest driving force. ESPEI 0.10.0 used the largest driving force of a sample of points of the phase. The sampled driving force can be lower than the maximum, so a phase that is stable at the target hyperplane could have a negative driving force ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 
 ### Bug fixes
 
 - Fix `ActivityResidual` ignoring the custom `model` of phases in the phase models ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
-- Fix ZPF target hyperplanes that included equilibria with undetermined chemical potentials, e.g. CuMg2 and Mg2Ni in Cu-Mg-Ni ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
-- Fix endmembers given as `L` parameters in the input database, e.g. `L(FCC_A1,CU:VA;0)`. ESPEI added the lattice stability as a second Gibbs energy of the endmember, and `_FORM` data raised an error when the SER endmember was an `L` parameter. ESPEI now reads `G` and `L` as one parameter type, as Thermo-Calc does ([\@bocklund](https://github.com/bocklund) - [issue 324](https://github.com/phasesresearchlab/espei/issues/324))
+- Fix ZPF target hyperplanes that included equilibria with undetermined chemical potentials, e.g. an equilibrium of CuMg2 and Mg2Ni in Cu-Mg-Ni, where both compounds have a Mg mole fraction of 2/3 ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Fix ZPF target hyperplanes of phase regions where a phase composition has a mole fraction of zero, e.g. `["ALPHA", ["B", "C"], [0.3, 0.0]]` in A-B-C. ESPEI 0.10.0 included the chemical potential of C at the ALPHA phase composition in the target hyperplane, so the driving forces of the other phases in the phase region were too negative. The target hyperplane now averages the chemical potential of each element only over the phase compositions that contain the element ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Fix endmembers given as `L` parameters in the input database, e.g. `L(FCC_A1,CU:VA;0)`. ESPEI 0.10.0 added the lattice stability as a second Gibbs energy of the endmember, and `_FORM` data raised an error when the SER endmember was an `L` parameter. ESPEI now reads `G` and `L` as one parameter type, as Thermo-Calc does ([\@bocklund](https://github.com/bocklund) - [issue 324](https://github.com/phasesresearchlab/espei/issues/324))
+
+### Deprecations
+
+- Remove `espei.shadow_functions`, which used private functions of PyCalphad that PyCalphad 0.13 removed. `update_phase_record_parameters` is now in `espei.utils`. Use `pycalphad.calculate` instead of `calculate_` ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 
 ### Dependencies
 
-- Require pycalphad 0.13 or later ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
+- Require PyCalphad 0.13 or later. ESPEI 0.10.0 raises an `ImportError` with PyCalphad 0.13 ([\@bocklund](https://github.com/bocklund) - [issue 323](https://github.com/phasesresearchlab/espei/issues/323))
 
 ## 0.10.0 (2026-12-15)
 
