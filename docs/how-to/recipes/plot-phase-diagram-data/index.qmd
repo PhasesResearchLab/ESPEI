@@ -54,7 +54,7 @@ datasets = load_datasets(recursive_glob("input-data"))
 dbf = Database("Cr-Ni_mcmc.tdb")
 comps = ["CR", "NI", "VA"]
 phases = list(dbf.phases.keys())
-conds = {v.P: 101325, v.T: (700, 2200, 10), v.X("CR"): (0, 1, 0.01)}
+conds = {v.N: 1, v.P: 101325, v.T: (700, 2200, 10), v.X("CR"): (0, 1, 0.01)}
 
 # plot the phase diagram and data
 fig, ax = plt.subplots()
