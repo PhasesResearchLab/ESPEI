@@ -576,7 +576,8 @@ def plot_boundary_uncertainty(boundaries: Sequence[PhaseBoundary], nodes: Sequen
     its nodes, propagated from the covariance of the parameters.
 
     The normal to a boundary is measured on the axes as drawn, e.g. in the Gibbs triangle of a triangular projection,
-    so the axes must have their final limits.
+    so the axes must have their final limits and size. For a figure with a layout engine or axes with a box aspect, call
+    ``fig.draw_without_rendering()`` first.
 
     Parameters
     ----------
