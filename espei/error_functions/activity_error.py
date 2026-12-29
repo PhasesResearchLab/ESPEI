@@ -57,7 +57,8 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
 
     activity_datasets = datasets.search(
         (tinydb.where('output').test(lambda x: 'ACR' in x)) &
-        (tinydb.where('components').test(lambda x: set(x).issubset(comps))))
+        (tinydb.where('components').test(lambda x: set(x).issubset(comps))) &
+        (tinydb.where('phases').test(lambda x: set(x).issubset(phases))))
 
     activity_data = []
     for ds in activity_datasets:
@@ -72,7 +73,7 @@ def get_activity_data(dbf: Database, comps: Sequence[str], phases: Sequence[str]
         reference_state = ds['reference_state']
         reference_point = {v.N: 1, **{_map_coord_to_variable(name): value for name, value in reference_state['conditions'].items()}}
         activity_data.append(ActivityData(
-            equilibria(ds['components'], phases, points),
+            equilibria(ds['components'], filter_phases(dbf, unpack_species(dbf, ds['components']), ds['phases']), points),
             equilibria(ds['components'], reference_state['phases'], [reference_point]),
             chemical_potential, ParameterGradient([chemical_potential], symbols),
             float(v.R) * conditions[v.T] * np.log(activities),

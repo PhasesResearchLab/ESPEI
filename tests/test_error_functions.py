@@ -36,7 +36,7 @@ def test_activity_error(datasets_db):
 
     dbf = Database(CU_MG_TDB)
     error = calculate_activity_error(dbf, ['CU','MG','VA'], list(dbf.phases.keys()), datasets_db, {}, {}, {})
-    assert np.isclose(error, -257.41020886970756, rtol=1e-6)
+    assert np.isclose(error, -157.01093355288276, rtol=1e-6)
 
 
 def test_activity_residual_function(datasets_db):
@@ -48,9 +48,21 @@ def test_activity_residual_function(datasets_db):
     # Regression test "truth" values - got values by running
     residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
     assert len(residuals) == len(scales)
-    assert np.allclose(residuals, [6522.652187085958, -1890.1414208991046, -4793.211215856485, -3018.311675280318, -1062.6724585088668, -2224.814500229084, -2256.9820026771777, -1735.8692674535414, -805.219891012428, 0.0])
+    assert np.allclose(residuals, [2219.5543928283005, -1890.1414218917926, -3223.9433413376973, -3018.311676273661, -1062.6724595022388, -2224.814501222412, -2256.982003670535, -1735.8692684468988, -805.2198920057926, 0.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
-    assert np.isclose(likelihood, -257.41020886970756, rtol=1e-6)
+    assert np.isclose(likelihood, -157.01093355288276, rtol=1e-6)
+
+
+def test_activity_samples_in_dataset_phases(datasets_db):
+    """The equilibrium of an activity sample is among the phases of its dataset."""
+    dataset = {**CU_MG_EXP_ACTIVITY, 'conditions': {'P': 101325, 'T': 1000, 'X_CU': [0.67]}, 'values': [[[0.1]]],
+               'reference_state': {'phases': ['LIQUID'], 'conditions': {'P': 101325, 'T': 1000, 'X_CU': 0.0}}}
+    datasets_db.insert(dataset)
+    dbf = Database(CU_MG_TDB)
+    residuals = ActivityResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([])).residuals
+    # The liquid alone, which C15 replaces in the equilibrium of all the phases
+    liquid = lambda x_cu: float(np.squeeze(Workspace(dbf, ['CU', 'MG', 'VA'], ['LIQUID'], {v.N: 1, v.P: 101325, v.T: 1000, v.X('CU'): x_cu}).get(v.MU('MG'))))
+    assert np.isclose(residuals[0], liquid(0.67) - liquid(0.0) - float(v.R) * 1000 * np.log(0.1))
 
 
 def test_activity_data_without_reference(datasets_db):

@@ -9,6 +9,10 @@
 - New `espei.uncertainty` module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with `espei.plot.plot_boundary_uncertainty`), the sensitivity of the parameters to the data, and the expected information gain of new data ([\@bocklund](https://github.com/bocklund))
 - `espei.utils.latex_parameter` formats the parameter of a symbol in Calphad notation for plots ([\@bocklund](https://github.com/bocklund))
 
+### Bug fixes
+
+- The equilibrium of an activity dataset only uses the phases in the dataset ([\@bocklund](https://github.com/bocklund))
+
 ### Breaking changes
 
 - Remove `SciPyOptimizer`. Use `LeastSquaresOptimizer` ([\@bocklund](https://github.com/bocklund))
