@@ -1,0 +1,18 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LIQUID"],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [1],
+    "sublattice_configurations": [[["MG", "NI"]], [["MG", "NI"]], [["MG", "NI"]]],
+    "sublattice_occupancies": [[[0.75, 0.25]], [[0.5, 0.5]], [[0.25, 0.75]]]
+  },
+  "conditions": {"P": 101325, "T": 1000},
+  "output": "SM_MIX",
+  "excluded_model_contributions": ["idmix"],
+  "values": [[[-6.0795, -6.45, -3.5955]]],
+  "weight": 0.0001,
+  "bibtex": "Jacobs1998",
+  "reference": "Jacobs1998",
+  "comment": "Not data: the excess entropy of mixing of the liquid from the assessed parameters of Jacobs and Spencer (1998), Table 2 (L0 = -50910.00 + 25.79995 T, L1 = -14989.95 + 13.24788 T J/mol), S_ex = -x(Mg) x(Ni) [25.79995 + 13.24788 (x(Mg) - x(Ni))] J/mol/K. Weight 1e-4, so that ESPEI selects temperature-dependent parameters of the liquid, which no entropy data of the liquid give, while the fit determines their values from the activities of Micke1996 and the phase equilibria, as CU-NI-SM_MIX-FCC_A1-Islam2013 does for Cu-Ni FCC."
+}

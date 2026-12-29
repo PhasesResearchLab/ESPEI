@@ -1,0 +1,14 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["FCC_A1", "LAVES_C36", "LIQUID", "MG2NI"],
+  "conditions": {"P": 101325, "T": [1370.15, 1033.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [null]], ["FCC_A1", ["NI"], [null]], ["LAVES_C36", ["NI"], [0.678]]],
+    [["LIQUID", ["NI"], [null]], ["LAVES_C36", ["NI"], [0.66]], ["MG2NI", ["NI"], [null]]]
+  ],
+  "reference": "Bagnoud1978",
+  "bibtex": "Bagnoud1978",
+  "comment": "Invariant equilibria involving MgNi2 (LAVES_C36) from Bagnoud and Feschotte (1978), p. 118 and Fig. 5. (1) Congruent melting of MgNi2 at 1147 +- 3 C (their DTA); the composition of the maximum is read from Fig. 5 (apex of the MgNi2 domain at about 33.4 at.% Mg, x(Ni)=0.666). (2) Eutectic L -> (Ni) + MgNi2 at 1097 C, drawn in Fig. 5 but 'not verified' by the authors (the temperature is from earlier work); the MgNi2 composition at this temperature, 32.2 +- 0.2 at.% Mg (x(Ni)=0.678), is the microprobe value labelled in Fig. 5 (right) (micrography, left panel: ~32.7 at.% Mg). (3) Peritectic L + MgNi2 -> Mg2Ni at 760 C (temperature from Lambrou 1972, see the Bagnoud1978-Lambrou1972 dataset); MgNi2 composition 34.0 +- 0.2 at.% Mg (x(Ni)=0.660), microprobe value labelled in Fig. 5 (micrography: ~33.7 at.% Mg). The authors consider the microprobe values the most reliable. Liquid, (Ni) and Mg2Ni compositions are not given. Supersedes the Bagnoud1978 data previously taken from Jacobs1998 Fig. 2 (secondary). Weight 4: the invariants of Mg-Ni, which Jacobs and Spencer (1998), Table 3, reproduce within a few K and which carry less weight in the ZPF residual than the liquidus data. This file holds rows (2) and (3); row (1), the congruent melting, is in MG-NI-ZPF-LAVES_C36-LIQUID-Bagnoud1978-melting.json at weight 4 (split 2026-12-23). Weight 0.4: the only known composition of these rows is that of MgNi2, so their target hyperplane is the tangent plane of MgNi2 at that composition, and the microprobe uncertainty of 0.002 in x(Ni), propagated through the stiffness of MgNi2 near stoichiometry (d(mu_Ni - mu_Mg)/dx about 1.0-1.3e6 J/mol at the fit), is 2.1-2.6 kJ/mol, so the standard deviation of their residuals is about 1000 J/mol / 0.4.",
+  "weight": 0.4
+}

@@ -11,3 +11,4 @@ _variables.yml
 _version.html
 
 **/*.quarto_ipynb
+tutorials/mg-ni-example/Mg-Ni-*.tdb

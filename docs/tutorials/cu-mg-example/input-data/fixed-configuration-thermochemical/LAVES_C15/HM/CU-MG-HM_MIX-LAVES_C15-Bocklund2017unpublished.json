@@ -1,0 +1,17 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["LAVES_C15"],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [1, 2],
+    "sublattice_occupancies": [[[0.5, 0.5], [1.0]], [[0.5, 0.5], [1.0]], [[1.0], [0.5, 0.5]], [[1.0], [0.5, 0.5]]],
+    "sublattice_configurations": [[["CU", "MG"], ["CU"]], [["CU", "MG"], ["MG"]], [["CU"], ["CU", "MG"]], [["MG"], ["CU", "MG"]]]
+  },
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_MIX",
+  "values": [[[12527.081646015635, 1770.2513699509436, 1480.5372111789766, 17889.256552513136]]],
+  "bibtex": "Bocklund2017unpublished",
+  "reference": "Bocklund2017unpublished",
+  "comment": "Constrained DFT calculations Weight 0.05 (standard deviation 10 kJ/mol), as for the DFT mixing enthalpies of the Cu-Mg solid solutions: at the default weight they make L(LAVES_C15,CU:CU,MG) positive, so that C15 dissolves no Cu, while Zhou et al. (2007) fit a negative interaction to the phase equilibria.",
+  "weight": 0.05
+}

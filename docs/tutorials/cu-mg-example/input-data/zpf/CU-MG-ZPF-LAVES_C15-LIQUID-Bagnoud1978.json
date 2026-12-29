@@ -1,0 +1,20 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1056.15, 1062.15, 1064.15, 1065.15, 1064.15, 1062.15, 1057.15, 1052.15, 1042.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.2912]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3034]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3167]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3241]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3316]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3398]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3482]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3579]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3672]], ["LAVES_C15", ["MG"], [null]]]
+  ],
+  "reference": "Bagnoud1978",
+  "bibtex": "Bagnoud1978",
+  "comment": "Liquidus around MgCu2 from thermal analysis on heating (about 10 C/min; filled triangles on the upper curve of Fig. 3, left panel) of Bagnoud and Feschotte (1978). Compositions are the alloy compositions of Table 1 with the authors' -0.18 at.% Mg evaporation correction (p. 116), at which the triangles are plotted (within 0.1 at.%). Temperatures digitized from a 600 dpi rendering, axis calibrated on the 300-800 C tick marks; the figure is partly schematic (its 552 C eutectic line is drawn about 13 K low), so temperatures are uncertain by about 5 K; the maximum reads about 792 C against the 793 +- 4 C given in the text. Supersedes an earlier digitization (B. Bocklund) whose temperatures were 0-7 K higher, increasingly so towards the Mg-rich side, and a version of this dataset with digitized compositions."
+}

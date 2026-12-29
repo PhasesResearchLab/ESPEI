@@ -1,0 +1,31 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "FCC_A1", "HCP_A3", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1338.15, 1263.15, 1174.15, 1009.15, 1062.15, 1070.15, 1070.15, 1065.15, 878.15, 837.15, 851.15, 840.15, 844.15, 841.15, 846.15, 840.15, 833.15, 783.15, 823.15, 890.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.026]], ["FCC_A1", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.075]], ["FCC_A1", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.132]], ["FCC_A1", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.228]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.283]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.339]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.351]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.366]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.547]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.616]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.638]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.643]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.655]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.668]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.672]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.681]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.724]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.796]], ["CUMG2", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.92]], ["HCP_A3", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.98]], ["HCP_A3", ["MG"], [null]]]
+  ],
+  "reference": "Sahmen1908",
+  "bibtex": "Sahmen1908",
+  "comment": "Liquidus ('Temperatur des Beginns der Krystallisation') of Sahmen (1908), Table 7 (p. 28), compositions as tabulated in at.% Mg (cooling curves in carbon ('Kohle') or glass tubes). Primary phase assigned from Sahmen's eutectic points (p. 29-30): B at about 21.5 at.% Mg / 730 C, D between 55 and 57 at.% Mg / 555 C, F at about 85 at.% Mg / 485 C, and the maxima at Cu2Mg and CuMg2. The 22.8 at.% Mg alloy (736 C) is therefore assigned to the MgCu2 (LAVES_C15) branch; note that it has the longest E(B) arrest (85 s), so it lies very close to the eutectic. Omitted: pure metals, and the 86.4 at.% Mg alloy (no liquidus arrest, eutectic only; close to F). The eutectic arrests (726-730, 547-557 and 478-486 C) are summarized in the invariant dataset. Supersedes an earlier version (B. Bocklund) that had been digitized from a figure; the tabulated values are used here. The liquidus points at 42.5-46.8 at.% Mg, 776-791 C are in the disabled dataset CU-MG-ZPF-LAVES_C15-LIQUID-Sahmen1908-liquidus-40-50Mg.json."
+}

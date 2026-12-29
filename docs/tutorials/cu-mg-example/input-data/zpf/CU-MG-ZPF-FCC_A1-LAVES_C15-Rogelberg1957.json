@@ -1,0 +1,16 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["FCC_A1", "LAVES_C15"],
+  "conditions": {"P": 101325, "T": [573.15, 673.15, 773.15, 873.15, 973.15]},
+  "output": "ZPF",
+  "values": [
+    [["FCC_A1", ["MG"], [0.0232]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0333]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0445]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.058]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0748]], ["LAVES_C15", ["MG"], [null]]]
+  ],
+  "reference": "Rogelberg1957",
+  "bibtex": "Rogelberg1957",
+  "comment": "Solubility of Mg in solid Cu (solvus of the (Cu) solid solution against MgCu2) from Rogel'berg (1957), summary table on p. 85: 300, 400, 500, 600, 700 C -> 0.9, 1.3, 1.75, 2.3, 3.0 wt.% Mg, determined by microscopy and by electrical resistivity / temperature coefficient of resistivity of quenched alloys (15 alloys with 0.2-4 wt.% Mg; anneals of 12 h at 700-710 C, 24 h at 600 C, 72 h at 500 C, 240 h at 400 C, 500 h at 300 C). wt.% converted to mole fractions with current atomic weights. The table also gives 3.3 wt.% at 722 C, which is an extrapolation and is not included. The author notes that longer anneals might give still smaller solubilities at 300 and 400 C. These values are considerably higher than those of Jones (1931)."
+}

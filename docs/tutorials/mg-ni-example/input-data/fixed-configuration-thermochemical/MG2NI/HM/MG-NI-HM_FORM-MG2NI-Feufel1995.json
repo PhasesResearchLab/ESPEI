@@ -1,0 +1,12 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["MG2NI"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["MG"], ["NI"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-12100.0]]],
+  "weight": 0.238,
+  "reference": "Feufel1995",
+  "bibtex": "Feufel1995",
+  "comment": "Standard enthalpy of formation of Mg2Ni (+-2.1) kJ per mole of atoms, solution calorimetry in liquid Mg, Feufel and Sommer (1995), p. 43. Replaces the legacy dataset taken from Jacobs1998 Table 4 (there attributed to Feufel's thesis, Feufel1993), which had the Mg2Ni and MgNi2 values interchanged and given per mole of formula unit. Reported uncertainty: +-2.1 kJ/mol (p. 43) = +-2.1e+03 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 2.1e+03 J/mol = 0.238."
+}

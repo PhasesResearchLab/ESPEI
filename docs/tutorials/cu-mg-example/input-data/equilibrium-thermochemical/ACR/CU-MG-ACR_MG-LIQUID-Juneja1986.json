@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["LIQUID"],
+  "reference_state": {"phases": ["LIQUID"], "conditions": {"P": 101325, "T": 1100, "X_CU": 0.0}},
+  "conditions": {"P": 101325, "T": 1100, "X_CU": [0.8, 0.7, 0.67, 0.6, 0.5, 0.4, 0.34, 0.3, 0.2, 0.1]},
+  "output": "ACR_MG",
+  "values": [[[0.015, 0.045, 0.06501, 0.1204, 0.25, 0.4602, 0.56496, 0.6251, 0.7704, 0.8946]]],
+  "weight": 0.342,
+  "reference": "Juneja1986",
+  "bibtex": "Juneja1986",
+  "comment": "Activity of Mg in liquid Cu-Mg at 1100 K (reference state pure liquid Mg) from Juneja, Iyengar and Abraham (1986), Table 3: activity coefficients f(Mg) at x(Mg) = 0.20-0.90, a(Mg) = x(Mg) f(Mg). Vapour pressures of Mg were measured by a boiling-temperature method for nine alloys (x(Mg) = 0.1729-0.9005) between 956 and 1247 K (Table 2); Table 3 gives smoothed values at 1100 K obtained from the temperature functions of each alloy and the quadratic (Darken) representation of the terminal regions. Values at x(Mg) = 0 and 0.10 (marked 'supercooled liquid' in Table 3) are not included. Note that 1100 K lies below the measured temperature range for the alloys with x(Mg) < 0.37 (lower limits 1102-1173 K), so these values are extrapolated by up to about 70 K. Reported uncertainty: 'The total error in values of the chemical potential of Mg in the alloys has been estimated as +-1.46 kJ/mol' (p. 1027), encoded as weight = 500 J/mol (ESPEI's standard deviation of chemical potentials from activity data) / 1460 J/mol = 0.342."
+}

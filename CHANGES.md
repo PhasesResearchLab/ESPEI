@@ -8,6 +8,7 @@
 - New `LeastSquaresOptimizer` fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors ([\@bocklund](https://github.com/bocklund))
 - New `espei.uncertainty` module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with `espei.plot.plot_boundary_uncertainty`), the sensitivity of the parameters to the data, and the expected information gain of new data ([\@bocklund](https://github.com/bocklund))
 - `espei.utils.latex_parameter` formats the parameter of a symbol in Calphad notation for plots ([\@bocklund](https://github.com/bocklund))
+- Documentation: New Mg-Ni tutorial with least squares and uncertainty propagation. The Cu-Mg tutorial samples the uncertainty with MCMC ([\@bocklund](https://github.com/bocklund))
 
 ### Bug fixes
 

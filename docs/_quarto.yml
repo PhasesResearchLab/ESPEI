@@ -41,6 +41,7 @@ quartodoc:
         href: quickstart.qmd
       - section: "Tutorials"
         contents:
+          - tutorials/mg-ni-example/mg-ni-example.qmd
           - tutorials/cu-mg-example/cu-mg-example.qmd
           - tutorials/custom-model-parameter-selection/custom_model_parameter_selection.qmd
       - section: "How-To"

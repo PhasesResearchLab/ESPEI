@@ -1,0 +1,11 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LIQUID"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_occupancies": [[[0.973, 0.027]], [[0.944, 0.056]], [[0.915, 0.085]], [[0.949, 0.051]], [[0.895, 0.105]], [[0.843, 0.157]]], "sublattice_configurations": [[["MG", "NI"]], [["MG", "NI"]], [["MG", "NI"]], [["MG", "NI"]], [["MG", "NI"]], [["MG", "NI"]]]},
+  "conditions": {"P": 101325, "T": 1008},
+  "output": "HM_MIX",
+  "values": [[[-1600.0, -3200.0, -4600.0, -3200.0, -5800.0, -7900.0]]],
+  "reference": "Feufel1995",
+  "bibtex": "Feufel1995",
+  "comment": "Integral enthalpy of mixing of liquid Mg-Ni (reference states liquid Mg and liquid Ni) at 1008 K from Feufel and Sommer (1995), Table 1, two runs at 1008 K (successive drop of solid Ni at 298 K into liquid Mg; the enthalpy difference of Ni between 298 K and the liquid at the measuring temperature was taken from Hultgren). Values per mole of atoms. Together with the other temperature this dataset replaces the legacy 'MG-NI-HM_MIX-LIQUID-Jacobs1998' dataset, which combined points digitized from Jacobs1998 Fig. 5 (these data plus series labelled 'Sommer et al. [17]' at 1120 and 980 K) into a single dataset at T = 300 K. The 'Sommer et al.' series are not included: Jacobs's ref. 17 (Sommer, Lee and Predel, Ber. Bunsenges. Phys. Chem. 87 (1983) 792) reports Cu-Mg and Ca-Cu but no Mg-Ni data, so their origin could not be established."
+}

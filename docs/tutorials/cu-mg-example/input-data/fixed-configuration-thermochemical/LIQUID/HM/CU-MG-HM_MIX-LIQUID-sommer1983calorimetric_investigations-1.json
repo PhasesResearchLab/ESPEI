@@ -1,0 +1,40 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["LIQUID"],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [1],
+    "sublattice_occupancies": [
+      [[0.47, 0.53]],
+      [[0.505, 0.495]],
+      [[0.54, 0.46]],
+      [[0.565, 0.435]],
+      [[0.59, 0.41]],
+      [[0.61, 0.39]],
+      [[0.635, 0.365]],
+      [[0.65, 0.35]],
+      [[0.67, 0.33]],
+      [[0.685, 0.315]],
+      [[0.7, 0.3]]
+    ],
+    "sublattice_configurations": [
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]],
+      [["CU", "MG"]]
+    ]
+  },
+  "conditions": {"P": 101325, "T": 1120},
+  "output": "HM_MIX",
+  "values": [[[-8400, -8700, -8900, -8500, -9000, -8900, -8950, -8850, -8800, -8650, -8550]]],
+  "bibtex": "sommer1983calorimetric_investigations",
+  "reference": "Sommer1983",
+  "comment": "Digitized from Table 1."
+}

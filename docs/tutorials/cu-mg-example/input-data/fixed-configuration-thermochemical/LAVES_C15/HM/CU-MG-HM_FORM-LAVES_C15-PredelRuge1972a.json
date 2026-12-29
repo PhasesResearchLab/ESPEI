@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["LAVES_C15"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-8033.3]]],
+  "weight": 2.07,
+  "reference": "PredelRuge1972a",
+  "bibtex": "PredelRuge1972a",
+  "comment": "Enthalpy of formation of MgCu2 from solution calorimetry in liquid tin, Predel and Ruge (1972, Mater. Sci. Eng. 9, 141), Table 1 ('Diese Arbeit'): -1920 cal/g-atom = -8033 J/mol of atoms (1 cal = 4.184 J). The same value is used as the reference value for MgCu2 in Predel and Ruge, Mater. Sci. Eng. 9 (1972) 333 (cited as ref. 37 in Zhou2007 with -8.04 kJ/mol). The measurement temperature of the calorimeter is not stated in the part of the paper examined; the value is taken as a standard (298 K) enthalpy of formation. Reported uncertainty: +-3 % ('mittlere Fehler des Mittelwertes' of the measurements did not exceed 3 %, p. 143; the companion paper 1972b gives +-3 % for each Delta H) = +-241 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 241 J/mol = 2.07."
+}

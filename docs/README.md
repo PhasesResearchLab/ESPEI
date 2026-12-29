@@ -17,7 +17,6 @@ and deploying it.
   - CLI reference document
   - Need to document equilibrium thermochemical data
   - 2022 workshop Cr-Ni example (with tabbed mode for command line vs. Python)
-  - 2023 workshop Cu-Mg example (update Cu-Mg example with UQ steps)
   - Explanation: parameter selection, incorporate details from the 2024 paper
   - Explanation: likelihood functions: incorporate details from dissertation, 2022 Calphad presentation and Courtney's 2024 paper (specifically on ZPF residual)
   - Explanation: MCMC how it works and propagation, specifically the ensemble method used (if we incorporate HMC/NUTS/(insert gradient based MCMC) soon, then we should just wait until that's done)

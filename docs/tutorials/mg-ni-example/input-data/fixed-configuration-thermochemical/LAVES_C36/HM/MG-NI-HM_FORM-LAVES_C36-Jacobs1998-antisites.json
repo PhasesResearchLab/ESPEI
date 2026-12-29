@@ -1,0 +1,11 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["MG"], ["MG"]], [["MG"], ["NI"]], [["NI"], ["NI"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[764.7059, 1613.0244, 7093.9751]]],
+  "reference": "Jacobs1998",
+  "bibtex": "Jacobs1998",
+  "comment": "Formation enthalpies of the C36 endmembers with antisite atoms, from the Gibbs energies of the endmembers of Jacobs and Spencer (1998), Table 2. The formation enthalpies are relative to the SER phases at 298.15 K, including the magnetic contribution of FCC Ni (Dinsdale 1991), per mole of atoms."
+}

@@ -1,0 +1,15 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["FCC_A1", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1704.6333757110767, 1543.9412892150344, 1426.08844337345]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.9750675714826189]], ["FCC_A1", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.8840440410416517]], ["FCC_A1", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.8251162547618154]], ["FCC_A1", ["NI"], [null]]]
+  ],
+  "bibtex": "Jacobs1998",
+  "primary_source": "Voss1908",
+  "reference": "Voss1908",
+  "comment": "Data digizied from Figure 1 in Jacobs1998critical"
+}

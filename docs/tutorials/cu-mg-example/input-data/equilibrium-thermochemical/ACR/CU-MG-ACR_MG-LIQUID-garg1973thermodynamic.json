@@ -1,0 +1,11 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["LIQUID"],
+  "reference_state": {"phases": ["LIQUID"], "conditions": {"P": 101325, "T": 1200, "X_CU": 0.0}},
+  "conditions": {"P": 101325, "T": 1200, "X_CU": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0]},
+  "output": "ACR_MG",
+  "values": [[[0.0057, 0.0264, 0.0825, 0.1812, 0.2645, 0.4374, 0.5852, 0.7296, 0.882, 1.0]]],
+  "bibtex": "garg1973thermodynamic",
+  "reference": "Garg1973",
+  "comment": "Activity of Mg in liquid Cu-Mg at 1200 K (reference state pure liquid Mg), a(Mg) = x(Mg) gamma(Mg) with the activity coefficients of Garg, Bhatt and Sundaram (1973), Table V (also reproduced in Nayeb-Hashemi and Clark 1984, Table 8). The values are calculated by the authors from their quadratic representations of the transpiration measurements (845-1345 K, Table III); x(Mg) = 0.1 refers to supercooled liquid, and 1200 K lies above the measured temperature range of the alloys with x(Mg) >= 0.29 (Table III), so most values are extrapolated. Previously described as 'Digitized Figure'; the values are the tabulated ones."
+}

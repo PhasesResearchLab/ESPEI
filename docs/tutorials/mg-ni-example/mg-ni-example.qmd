@@ -1,0 +1,278 @@
+---
+title: "Mg-Ni (Least Squares)"
+execute:
+  warning: false
+---
+
+In this tutorial, we will assess the Mg-Ni system with ESPEI, starting from thermochemical and phase equilibrium data.
+Mg-Ni was assessed by Jacobs and Spencer [@jacobs1998] and has relatively plentiful data.
+We'll use the Laplace approximation to estimate the parameter uncertainties, propagate those uncertainties to properties, the phase diagram, and to the design of an experiment.
+Details of the optimization and UQ method are described in detail in TODO [@todo_uq_paper].
+
+## Setup
+
+Install ESPEI as described on the [installation page](../../installation.qmd).
+All the input files for this tutorial are in the [Mg-Ni example directory](https://github.com/phasesresearchlab/espei/tree/master/docs/tutorials/mg-ni-example) of the ESPEI repository.
+Download the directory and run the code of this tutorial from inside the directory, either in a Jupyter notebook or as a Python script.
+
+The directory has three inputs.
+First, `phase_models.json` lists the components of the system, the phases, and the sublattice model of each phase (see the [phase models schema](../../reference/phase_models_schema.qmd)):
+
+``` {.json filename="phase_models.json"}
+{{< include phase_models.json >}}
+```
+
+The liquid and the fcc phase are solutions of Mg and Ni, and the hcp phase holds only Mg, because less than 0.04 at.% Ni dissolves in hcp Mg at 773 K [@jacobs1998].
+MgNi~2~ is the C36 Laves phase, with both elements on both sublattices so that MgNi~2~ has a range of homogeneity, and Mg~2~Ni is a stoichiometric compound.
+Second, the `input-data` directory holds one JSON file for each dataset from the literature (see the [dataset schema](../../reference/dataset_schema.qmd)).
+Third, `magnetic.tdb` is a database with the magnetic parameters of fcc Ni, which ESPEI does not generate.
+
+We start by loading the phase models and the datasets:
+
+```{python}
+import json
+import matplotlib.pyplot as plt
+import numpy as np
+from pycalphad import Database, Workspace, variables as v
+from espei.datasets import load_datasets, recursive_glob
+
+with open('phase_models.json') as fp:
+    phase_models = json.load(fp)
+datasets = load_datasets(recursive_glob('input-data'))
+```
+
+## Generate the parameters
+
+ESPEI first generates the parameters of each phase from the fixed configuration thermochemical data.
+For each phase, ESPEI compares candidate models with different numbers of parameters and selects the model that optimally trades model complexity for goodness of fit [@bocklund2019; @bocklund2024].
+After the phase models and the datasets, `generate_parameters` takes the reference state of the pure elements (`'SGTE91'`), the excess model, and the magnetic database, to which ESPEI adds the generated phases and parameters:
+
+```{python}
+from espei import generate_parameters
+from espei.utils import database_symbols_to_fit
+
+dbf = generate_parameters(phase_models, datasets, 'SGTE91', 'linear', dbf=Database('magnetic.tdb'))
+dbf.to_file('Mg-Ni-generated.tdb', if_exists='overwrite')
+symbols = database_symbols_to_fit(dbf)
+```
+
+ESPEI generated `{python} len(symbols)` parameters, named `VV0000`, `VV0001`, and so on, and we wrote the database to `Mg-Ni-generated.tdb`.
+To see how well the generated parameters describe the phase equilibria, we plot the phase diagram with the phase equilibrium data.
+We plot every phase diagram in this tutorial on axes of the same size and limits:
+
+```{python}
+from pycalphad.mapping import TielineStrategy, plot_binary
+from espei.plot import dataplot
+
+comps = ['MG', 'NI', 'VA']
+phases = list(phase_models['phases'])
+conds = {v.N: 1, v.P: 101325, v.T: (300, 2000, 10), v.X('NI'): (0, 1, 0.01)}
+
+strategy = TielineStrategy(dbf, comps, phases, conds)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
+dataplot(comps, phases, conds, datasets, ax=ax)
+ax.set(xlim=(0, 1), ylim=(300, 2000));
+```
+
+With the generated parameters, the phase diagram already has the phases and the invariant reactions of Mg-Ni, because the thermochemical data fix the relative stability of the phases.
+However, the peritectic formation of Mg~2~Ni and the congruent melting of MgNi~2~ lie well below the data, because parameter generation does not use the phase equilibria.
+
+## Fit the parameters
+
+Next, we fit all the parameters to all the data at once, including the phase equilibria and the activities.
+The `LeastSquaresOptimizer` of ESPEI fits the parameters by nonlinear least squares with SciPy, using the derivatives of the residuals of every dataset with respect to the parameters [@todo_uq_paper].
+For the prior of each parameter, we use a normal distribution that is centered on the generated value and whose standard deviation equals the magnitude of the generated value.
+
+```{python}
+from espei.optimizers import LeastSquaresOptimizer
+
+prior = {'name': 'normal', 'loc_relative': 1.0, 'scale_relative': 1.0}
+dbf_fit = LeastSquaresOptimizer(dbf).fit(symbols, datasets, prior=prior, data_weights={'SM': 0.1})
+dbf_fit.to_file('Mg-Ni-fit.tdb', if_exists='overwrite')
+parameters = {symbol: dbf_fit.symbols[symbol] for symbol in symbols}
+```
+
+The fit finishes in a few seconds and returns a copy of the database with the fitted parameters, which we wrote to `Mg-Ni-fit.tdb`.
+First, we compare the calculated enthalpy of mixing of the liquid with the data:
+
+```{python}
+from espei.plot import plot_interaction
+
+plot_interaction(dbf_fit, comps, 'LIQUID', (('MG', 'NI'),), 'HM_MIX', datasets);
+```
+
+The calculated enthalpy of mixing agrees with the calorimetric data of Feufel and Sommer, which cover the Mg-rich liquid.
+Then we plot the phase diagram with the fitted parameters.
+We pass the fitted parameters to `TielineStrategy` as `parameters`, which keeps the parameters as symbols in the calculation, so that the next section can take derivatives of the phase diagram with respect to the parameters:
+
+```{python}
+strategy = TielineStrategy(dbf_fit, comps, phases, conds, parameters=parameters)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
+dataplot(comps, phases, conds, datasets, ax=ax)
+ax.set(xlim=(0, 1), ylim=(300, 2000));
+```
+
+Now the peritectic formation of Mg~2~Ni and the congruent melting of MgNi~2~ are much closer to the data, and the liquidus follows the data on both sides of the Mg-rich eutectic.
+
+## Quantify and propagate the uncertainty
+
+The derivatives of the residuals at the fitted parameters also give the covariance of the parameters, from the Laplace approximation of the posterior [@todo_uq_paper].
+`residual_jacobian` calculates the residuals of all the data, their standard deviations, and their derivatives with respect to any parameters of the database at any values, here the fitted parameters at their fitted values.
+`normal_priors` calculates the standard deviations of the priors from the generated values of the parameters in `dbf`, and `laplace_covariance` calculates the covariance from the residuals and the priors together:
+
+```{python}
+from espei.priors import normal_priors
+from espei.uncertainty import laplace_covariance, residual_jacobian
+from espei.utils import unpack_piecewise
+
+residuals = residual_jacobian(dbf_fit, datasets, parameters, data_weights={'SM': 0.1})
+_, prior_deviations = normal_priors(prior, [unpack_piecewise(dbf.symbols[symbol]) for symbol in symbols])
+covariance = laplace_covariance(residuals, prior_deviations)
+```
+
+Each diagonal element of the covariance is the variance of one parameter.
+We plot the standard deviation of each parameter divided by the magnitude of the parameter, so that parameters of different sizes and units can be compared:
+
+```{python}
+from espei.utils import latex_parameter
+
+labels = [latex_parameter(dbf_fit, symbol) for symbol in symbols]
+fig, ax = plt.subplots()
+ax.barh(labels, np.sqrt(np.diag(covariance)) / np.abs(list(parameters.values())))
+ax.axvline(1, color='k', linestyle='--')
+ax.set(xscale='log', xlabel='Standard deviation / |value|');
+```
+
+Several calorimetric and vapor pressure studies measured the enthalpies of formation of MgNi~2~ and Mg~2~Ni, so that the parameters of the formation energies of both compounds are known to within a few percent.
+In contrast, the standard deviations of both coefficients of the L1 parameter of the liquid are larger than their values, which means that the data do not determine the asymmetry of the liquid well.
+A parameter like this one is a candidate to remove from the model, or to determine with new data.
+
+Every quantity that we calculate from the parameters inherits their uncertainty.
+To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@todo_uq_paper].
+We calculate the enthalpy and the entropy of mixing of the liquid, with the liquid isolated from the other phases at each composition, calculate the derivatives of both properties with `ParameterGradient`, and plot a band of three standard deviations on each side of each property:
+
+```{python}
+from pycalphad.property_framework import IsolatedPhase
+from espei.uncertainty import ParameterGradient, standard_deviation
+
+x_ni = np.linspace(0.01, 0.99, 50)
+wks = Workspace(dbf_fit, comps, ['LIQUID'], {v.N: 1, v.P: 101325, v.T: 1008, v.X('NI'): x_ni}, parameters=parameters)
+liquid = IsolatedPhase('LIQUID', wks)
+fig, axes = plt.subplots(1, 2, figsize=(11, 4), layout='constrained')
+for ax, prop, data in zip(axes, ['HM_MIX', 'SM_MIX'], [datasets, None]):
+    value = np.squeeze(wks.get(liquid(prop)))
+    sigma = standard_deviation(np.squeeze(wks.get(liquid(ParameterGradient([prop], symbols)))), covariance)
+    plot_interaction(dbf_fit, comps, 'LIQUID', (('MG', 'NI'),), prop, data, ax=ax)
+    ax.fill_between(x_ni, value - 3 * sigma, value + 3 * sigma, alpha=0.3)
+```
+
+For the enthalpy of mixing, the band is narrow at the Mg-rich compositions of the calorimetric data and widens toward the Ni-rich liquid, which no enthalpies of mixing cover.
+For the entropy of mixing, the band is wide at every composition, because no data measure the entropy of the liquid directly, so that only the temperature dependence of the activities and of the liquidus determines the entropy of mixing.
+
+We propagate the uncertainty to the phase diagram in the same way.
+`phase_boundaries` calculates the derivatives of every phase boundary of a phase diagram with respect to the parameters, and `phase_nodes` calculates those of the nodes where phase boundaries meet, which in a binary phase diagram are the invariant reactions.
+`plot_boundary_uncertainty` draws bands of three standard deviations normal to the phase boundaries and to the lines of the invariant reactions, and ellipses of three standard deviations around the phases of the invariant reactions:
+
+```{python}
+from espei.plot import plot_boundary_uncertainty
+from espei.uncertainty import phase_boundaries, phase_nodes
+
+boundaries = phase_boundaries(strategy, symbols)
+nodes = phase_nodes(strategy, symbols)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
+dataplot(comps, phases, conds, datasets, ax=ax)
+ax.set(xlim=(0, 1), ylim=(300, 2000))
+plot_boundary_uncertainty(boundaries, nodes, covariance, ax=ax);
+```
+
+The bands are narrow where data constrain the phase boundaries, such as the Mg-rich liquidus.
+On the Ni-rich side of MgNi~2~, the bands are wide, because only a few liquidus points constrain the liquid there, and these points constrain the liquid weakly.
+
+## Compute sensitivities
+
+The covariance shows how well the data determine each parameter, but the covariance does not show which data determine each parameter.
+For this, the scaled sensitivity [@otis2016; @todo_uq_paper] measures how much the residuals of a dataset change when a parameter changes by one standard deviation, relative to the standard deviations of the data.
+We calculate the residuals of each dataset and the derivatives of the residuals with `dataset_residuals`, group the datasets by reference and type of data, and plot the scaled sensitivity per data point:
+
+```{python}
+from collections import defaultdict
+from espei.uncertainty import dataset_residuals, scaled_sensitivity
+
+jacobians = defaultdict(list)
+for dataset, residuals in dataset_residuals(dbf_fit, datasets, parameters, data_weights={'SM': 0.1}):
+    jacobians[f"{dataset['reference']} {dataset['output']}"].append(residuals.jacobian / residuals.scales[:, None])
+names = sorted(jacobians)
+sensitivity = np.array([scaled_sensitivity(np.concatenate(jacobians[name]), covariance).mean(axis=0) for name in names])
+
+fig, ax = plt.subplots(figsize=(8, 8))
+image = ax.imshow(np.log10(sensitivity), vmin=-6)
+ax.set_xticks(range(len(labels)), labels, rotation=90)
+ax.set_yticks(range(len(names)), names)
+fig.colorbar(image, label='log$_{10}$(scaled sensitivity)');
+```
+
+Each column shows which datasets determine one parameter, and each row shows which parameters one dataset determines.
+For example, the parameters of the liquid are determined mostly by the activities of Micke and Ipser and by the liquidus data, and less by the enthalpies of mixing, which cover only the Mg-rich liquid.
+In the columns of the compounds, the enthalpies and entropies of formation determine the formation energies, while the phase equilibria determine the temperature dependence of the formation energy of MgNi~2~.
+The solubility of Merica and Waltenberg determines the interaction parameter of the fcc phase, and the estimate of the enthalpy of mixing has almost no effect on this parameter.
+
+## Design an experiment
+
+Finally, we use the covariance to find the experiment that would add the most information about the parameters.
+Consider an alloy that is annealed at a temperature and quenched, and whose phase compositions are then measured, e.g. by electron probe microanalysis.
+If the alloy has two phases, the measured compositions are the ends of the tie-line at the annealing temperature.
+We measure the value of this experiment by the expected information gain [@todo_uq_paper], which is the information that we expect the measured compositions to give about the parameters before we know the values of the measured compositions.
+It is large where the compositions of the phases change much with the parameters, compared with the standard deviation of the measurement.
+
+We calculate the expected information gain as a PyCalphad property, so that a `Workspace` calculates it at every composition and temperature of a grid:
+
+```{python}
+from pycalphad.property_framework import as_property
+from espei.uncertainty import expected_information_gain
+
+SIGMA_X = 0.01  # standard deviation of a measured mole fraction
+SIGMA_T = 10.0  # standard deviation of the annealing temperature (K)
+
+class PhaseCompositionInformation:
+    """Expected information gain of measuring the phase compositions of a two-phase alloy."""
+    shape = ()
+    implementation_units = display_units = ''
+    display_name = 'Expected information gain'
+
+    def compute_property(self, compsets, conditions, chemical_potentials):
+        if len(compsets) != 2:
+            return 0.0
+        compositions = [f'X({compset.phase_record.phase_name},NI)' for compset in compsets]
+        jacobian = ParameterGradient(compositions, symbols).compute_property(compsets, conditions, chemical_potentials)
+        slopes = np.array([as_property(f'{x}.T').compute_property(compsets, conditions, chemical_potentials) for x in compositions])
+        sigma = np.hypot(SIGMA_X, SIGMA_T * slopes)
+        return expected_information_gain(jacobian / sigma[:, None], covariance)
+
+temperatures = np.arange(300, 2000, 10)
+compositions = np.arange(0.01, 1, 0.01)
+wks = Workspace(dbf_fit, comps, phases, {v.N: 1, v.P: 101325, v.T: temperatures, v.X('NI'): compositions}, parameters=parameters)
+gain = np.squeeze(wks.get(PhaseCompositionInformation()))
+best_T, best_x = np.unravel_index(np.argmax(gain), gain.shape)
+
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
+dataplot(comps, phases, conds, datasets, ax=ax)
+ax.set(xlim=(0, 1), ylim=(300, 2000))
+mesh = ax.pcolormesh(compositions, temperatures, gain, shading='nearest', cmap='Blues')
+ax.figure.colorbar(mesh, cax=ax.inset_axes([0.05, 0.9, 0.4, 0.04]), orientation='horizontal', label='Expected information gain (nats)')
+ax.plot(compositions[best_x], temperatures[best_T], 'r*', markersize=15);
+```
+
+An alloy in a single-phase region gives no information in this experiment, because its phase composition is the composition of the alloy.
+The star marks the most informative annealing temperature, `{python} f"{temperatures[best_T]:.0f}"` K, in the two-phase region of the liquid and fcc Ni.
+In a two-phase region of a binary phase diagram, the compositions of the phases depend only on the temperature, so every alloy in this region annealed at `{python} f"{temperatures[best_T]:.0f}"` K gives the same information.
+The phase diagram in the previous section has some of its widest bands in this region, and a measurement of the liquid composition there would add more information about the parameters than a measurement anywhere else in the phase diagram.
+
+## Next steps
+
+In this tutorial, we generated the parameters of Mg-Ni from thermochemical data, fitted the parameters to all the data, propagated the uncertainty of the parameters to the properties of the liquid and to the phase diagram, found which data determine each parameter, and found the most informative next experiment.
+In the [Cu-Mg tutorial](../cu-mg-example/cu-mg-example.qmd), we sample the posterior of the parameters with MCMC instead of approximating the posterior at the fitted parameters.
+For other tasks, the [how-to guides](../../how-to/recipes/plot-phase-diagram-data/index.qmd) show how to plot datasets and how to analyze the results of ESPEI, and TODO [@todo_uq_paper] describes the methods of this tutorial in detail.

@@ -1,0 +1,18 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["FCC_A1", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [773.15, 873.15, 953.15, 973.15, 1003.15, 1088.15, 1173.15]},
+  "output": "ZPF",
+  "values": [
+    [["FCC_A1", ["MG"], [0.0553]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0553]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.06158]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.06554]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.06684]], ["LIQUID", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.04676]], ["LIQUID", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.03222]], ["LIQUID", ["MG"], [null]]]
+  ],
+  "reference": "Jones1931",
+  "bibtex": "Jones1931",
+  "comment": "Boundary of the (Cu) solid solution from the heat-treatment (quenching) experiments of Jones (1931), as stated in the text on p. 409: 'At 900 C between alloys 2A (1.211 % Mg) and 3A (1.304 % Mg); at 815 C between 6A (1.813) and 7A (1.87 %) and 8A (1.98 %); at 730 C between 14A (2.518) and 16A (2.815 % Mg); at 700 C between 14A (2.518) and 15A (2.707); at 680 C between 13A (2.379) and 14A (2.518); at 600 C and 500 C between 10A (2.097) and 12A (2.283)'. Each point is the midpoint of the bracket (wt.% Mg, converted to mole fractions with current atomic weights); the half-width of the brackets is 0.0013-0.0038 in x(Mg). Above the eutectic (722 C; 730, 815, 900 C) the boundary is the solidus (FCC_A1 + LIQUID), below it the solvus (FCC_A1 + MgCu2). The same boundary is drawn in Fig. A of the author's reply to the correspondence (p. 422). Supersedes an earlier version of this dataset (B. Bocklund) that was digitized from the curve in Fig. A at slightly different temperatures."
+}

@@ -18,7 +18,7 @@ trace = mcmc_results["trace"]
 lnprob = mcmc_results["lnprob"]
 trace, lnprob = truncate_arrays(trace, lnprob)
 
-dbf = Database("Cu-Mg-generated.tdb")
+dbf = Database("../../../tutorials/cu-mg-example/Cu-Mg-generated.tdb")
 opt_params = dict(zip(database_symbols_to_fit(dbf), optimal_parameters(trace, lnprob)))
 # Update the symbols in the database, this database can now be used in PyCalphad calculations
 dbf.symbols.update(opt_params)

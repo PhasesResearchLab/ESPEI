@@ -1,0 +1,13 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["FCC_A1", "LAVES_C36", "MG2NI"],
+  "conditions": {"P": 101325, "T": [753.15, 753.15]},
+  "output": "ZPF",
+  "values": [
+    [["LAVES_C36", ["NI"], [0.668]], ["FCC_A1", ["NI"], [null]]],
+    [["LAVES_C36", ["NI"], [0.664]], ["MG2NI", ["NI"], [null]]]
+  ],
+  "reference": "Bagnoud1978",
+  "bibtex": "Bagnoud1978",
+  "comment": "Homogeneity limits of MgNi2 (LAVES_C36) at the lowest annealing temperature (480 C, 22 days, Table 3) from the electron-microprobe analysis of two-phase alloys, values labelled in Fig. 5 (right) of Bagnoud and Feschotte (1978): Ni-rich limit (MgNi2 + (Ni)) 33.2 +- 0.2 at.% Mg (x(Ni)=0.668), Mg-rich limit (MgNi2 + Mg2Ni) 33.6 +- 0.3 at.% Mg (x(Ni)=0.664). (Micrography, Fig. 5 left: ~33.3 and ~33.5 at.% Mg at about 500 C.) The limits at the eutectic and peritectic temperatures are in the Bagnoud1978 invariant dataset; the boundaries drawn between these temperatures are nearly vertical (intermediate microprobe results at 580-975 C are shown in Fig. 5 only as arrows and are not included). Supersedes the Bagnoud1978 data previously taken from Jacobs1998 Fig. 2 (secondary)."
+}
