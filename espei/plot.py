@@ -3,11 +3,16 @@ Plotting of input data and calculated database quantities
 """
 import warnings
 from collections import OrderedDict
+from itertools import combinations
+from typing import Any, Optional, Sequence, Tuple
 
 import matplotlib.pyplot as plt
 import matplotlib.lines as mlines
 import numpy as np
+import numpy.typing as npt
 import tinydb
+from matplotlib.collections import PolyCollection
+from matplotlib.patches import Ellipse
 from pycalphad import Model, calculate, equilibrium, variables as v
 from pycalphad.core.utils import unpack_species
 from pycalphad.plot.utils import phase_legend
@@ -18,6 +23,7 @@ from espei.utils import bib_marker_map
 from espei.core_utils import get_prop_data, filter_configurations, symmetry_filter, ravel_zpf_values
 from espei.reference_states import _set_referenced_property
 from espei.sublattice_tools import canonicalize, recursive_tuplify, endmembers_from_interaction
+from espei.uncertainty import PhaseBoundary, PhaseNode, propagate, standard_deviation
 from espei.utils import build_sitefractions
 
 plot_mapping = {
@@ -534,3 +540,82 @@ def _translate_endmember_to_array(endmember, variables):
     for idx, (component,) in enumerate(endmember):
         frac_array[site_fractions.index(v.SiteFraction(site_fractions[0].phase_name, idx, component))] = 1
     return frac_array
+
+
+def _normal_band(boundary: PhaseBoundary, covariance: npt.ArrayLike, screen: npt.NDArray, sigmas: float) -> Tuple[npt.NDArray, npt.NDArray]:
+    """Points of a phase boundary displaced by +/- ``sigmas`` standard deviations normal to the boundary on the screen,
+    where the matrix ``screen`` transforms the coordinates (x, y) to the screen."""
+    points = np.stack([boundary.x, boundary.y], axis=1)
+    tangent = np.gradient(points @ screen.T, axis=0)
+    with np.errstate(invalid='ignore'):  # repeated points have no tangent, and their band is not drawn
+        tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    normal = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
+    # The normal displacement from the Jacobian of x at fixed y or of y at fixed x, whichever moves the boundary more
+    # nearly along the normal
+    along_x, along_y = normal @ screen[:, 0], normal @ screen[:, 1]
+    use_x = np.abs(along_x) / np.linalg.norm(screen[:, 0]) >= np.abs(along_y) / np.linalg.norm(screen[:, 1])
+    rows = np.where(use_x[:, None], along_x[:, None] * boundary.dx, along_y[:, None] * boundary.dy)
+    offset = sigmas * standard_deviation(rows, covariance)[:, None] * normal @ np.linalg.inv(screen).T
+    return points + offset, points - offset
+
+
+def _segment_band(points: npt.NDArray, jacobians: npt.NDArray, covariance: npt.ArrayLike, screen: npt.NDArray, sigmas: float) -> npt.NDArray:
+    """Corners of the band of +/- ``sigmas`` standard deviations normal to a straight segment on the screen between two
+    points (2, 2) with Jacobians (2, 2, parameters), which joins the bands at the ends of the segment."""
+    tangent = (points[1] - points[0]) @ screen.T
+    normal = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
+    offsets = sigmas * standard_deviation(normal @ screen @ jacobians, covariance)[:, None] * (normal @ np.linalg.inv(screen).T)
+    return np.array([points[0] + offsets[0], points[1] + offsets[1], points[1] - offsets[1], points[0] - offsets[0]])
+
+
+def plot_boundary_uncertainty(boundaries: Sequence[PhaseBoundary], nodes: Sequence[PhaseNode], covariance: npt.ArrayLike,
+                              sigmas: float = 3, ax: Optional[plt.Axes] = None, **fill_kwargs: Any) -> plt.Axes:
+    """
+    Plot bands of +/- ``sigmas`` standard deviations normal to the phase boundaries of a mapped phase diagram and to the
+    straight lines between the points of its nodes, and ellipses of ``sigmas`` standard deviations around the points of
+    its nodes, propagated from the covariance of the parameters.
+
+    The normal to a boundary is measured on the axes as drawn, e.g. in the Gibbs triangle of a triangular projection,
+    so the axes must have their final limits.
+
+    Parameters
+    ----------
+    boundaries : Sequence[espei.uncertainty.PhaseBoundary]
+        Phase boundaries of a mapped phase diagram, from ``espei.uncertainty.phase_boundaries``.
+    nodes : Sequence[espei.uncertainty.PhaseNode]
+        Nodes of the same phase diagram, from ``espei.uncertainty.phase_nodes``.
+    covariance : ArrayLike
+        Covariance of the parameters, in the order of the columns of the Jacobians.
+    sigmas : float
+        Width of the bands and of the ellipses in standard deviations on each side.
+    ax : Optional[plt.Axes]
+    fill_kwargs
+        Keyword arguments for the bands, e.g. ``color`` and ``alpha``. The ellipses have the color of the bands.
+
+    Returns
+    -------
+    plt.Axes
+    """
+    ax = ax if ax is not None else plt.gca()
+    fill_kwargs = {'color': 'tab:blue', 'alpha': 0.35, 'linewidth': 0, **fill_kwargs}
+    screen = ax.transData.get_affine().get_matrix()[:2, :2]
+    quads = []
+    for boundary in boundaries:
+        upper, lower = _normal_band(boundary, covariance, screen, sigmas)
+        quads.extend(np.array([upper[i], upper[i + 1], lower[i + 1], lower[i]]) for i in range(len(upper) - 1))
+    for node in nodes:
+        points = np.stack([node.x, node.y], axis=1)
+        # The points of a node of a tie-line map are on the line of an invariant reaction of a binary phase diagram, or
+        # are the vertices of a tie-triangle
+        order = np.argsort(node.x)
+        edges = zip(order[:-1], order[1:]) if np.all(node.y == node.y[0]) else combinations(range(len(points)), 2)
+        quads.extend(_segment_band(points[[i, j]], node.jacobian[[i, j]], covariance, screen, sigmas) for i, j in edges)
+        for point, jacobian in zip(points, node.jacobian):
+            if not np.all(np.isfinite(jacobian)):
+                continue
+            values, vectors = np.linalg.eigh(propagate(jacobian, covariance))
+            width, height = 2 * sigmas * np.sqrt(np.clip(values, 0, None))
+            ax.add_patch(Ellipse(point, width, height, angle=np.degrees(np.arctan2(vectors[1, 0], vectors[0, 0])),
+                                 fill=False, edgecolor=fill_kwargs['color'], linewidth=1))
+    ax.add_collection(PolyCollection([quad for quad in quads if np.all(np.isfinite(quad))], **fill_kwargs))
+    return ax

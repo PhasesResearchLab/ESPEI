@@ -1,2 +1,2 @@
 from .opt_mcmc import EmceeOptimizer
-from .opt_scipy import SciPyOptimizer
+from .opt_least_squares import LeastSquaresOptimizer

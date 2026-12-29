@@ -4,10 +4,14 @@
 
 ### Improvements
 
-- Compute the Jacobians of residuals with `get_residuals(parameters, jacobian=True)` and the gradient of the likelihood with `get_likelihood_and_gradient`. `SciPyOptimizer` uses the gradient with `jac=True`, e.g. with `method="L-BFGS-B"` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
+- Compute the Jacobians of residuals with `get_residuals(parameters, jacobian=True)` and the gradient of the likelihood with `get_likelihood_and_gradient` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
+- New `LeastSquaresOptimizer` fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors ([\@bocklund](https://github.com/bocklund))
+- New `espei.uncertainty` module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with `espei.plot.plot_boundary_uncertainty`), the sensitivity of the parameters to the data, and the expected information gain of new data ([\@bocklund](https://github.com/bocklund))
+- `espei.utils.latex_parameter` formats the parameter of a symbol in Calphad notation for plots ([\@bocklund](https://github.com/bocklund))
 
 ### Breaking changes
 
+- Remove `SciPyOptimizer`. Use `LeastSquaresOptimizer` ([\@bocklund](https://github.com/bocklund))
 - The ZPF target hyperplane is the mean of the tangent planes of the phase of each vertex at the composition of the vertex, instead of the mean of global equilibria at the vertex compositions, so that the residuals have no kinks where a calculated phase boundary crosses a vertex. `__HYPERPLANE__` vertices still use global equilibria ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 - `ResidualFunction.get_residuals` returns a `Residuals` named tuple with the fields `residuals`, `scales` (standard deviations), and `jacobian` (None unless `jacobian=True`). ZPF residuals previously returned dataset weights instead of standard deviations. The default `get_likelihood` is the normal log-likelihood of the residuals, which is -inf if any residual is not finite ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
 
