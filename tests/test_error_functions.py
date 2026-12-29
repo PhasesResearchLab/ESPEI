@@ -65,6 +65,14 @@ def test_activity_samples_in_dataset_phases(datasets_db):
     assert np.isclose(residuals[0], liquid(0.67) - liquid(0.0) - float(v.R) * 1000 * np.log(0.1))
 
 
+def test_zpf_line_compound_alone(datasets_db):
+    """A ZPF vertex of a line compound alone gives a finite likelihood where the equilibrium of the compound from the starting grid does not converge."""
+    datasets_db.insert({'components': ['CU', 'MG', 'NI', 'VA'], 'phases': ['MG2NI'], 'output': 'ZPF',
+                        'conditions': {'P': 101325, 'T': 753.15}, 'values': [[['MG2NI', ['MG', 'NI'], [2 / 3, 0.080808]]]]})
+    residual = ZPFResidual(Database(MG2NI_TDB), datasets_db, phase_models=None, symbols_to_fit=['VV0035', 'VV0036', 'VV0037'])
+    assert np.isfinite(residual.get_likelihood(np.array([-27628.876640189057, 16.23813039420695, -47761.540015051854])))
+
+
 def test_activity_data_without_reference(datasets_db):
     """Activity data without a reference give a likelihood (gh-269)."""
     datasets_db.insert({k: x for k, x in CR_NI_ACTIVITY.items() if k != "reference"})

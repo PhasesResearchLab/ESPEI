@@ -12,6 +12,7 @@
 ### Bug fixes
 
 - The equilibrium of an activity dataset only uses the phases in the dataset ([\@bocklund](https://github.com/bocklund))
+- An equilibrium that does not converge from the starting grid is solved again from its composition sets, e.g. a line compound alone in a ZPF vertex ([\@bocklund](https://github.com/bocklund))
 
 ### Breaking changes
 
