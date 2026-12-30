@@ -330,7 +330,7 @@ div.csl-indent {
       <img src="../../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../../">ESPEI v0.10.2.dev2+gf0848f5d4</a> 
+      <a href="../../">ESPEI v0.10.2.dev3+g4f10464f6</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -967,7 +967,7 @@ div.csl-indent {
 </div>
 <p>The liquid and the fcc phase are solutions of Mg and Ni, and the hcp phase holds only Mg, because less than 0.04 at.% Ni dissolves in hcp Mg at 773 K <span class="citation" data-cites="jacobs1998">(<a href="#ref-jacobs1998" role="doc-biblioref">Jacobs and Spencer 1998</a>)</span>. MgNi<sub>2</sub> is the C36 Laves phase, with both elements on both sublattices so that MgNi<sub>2</sub> has a range of homogeneity, and Mg<sub>2</sub>Ni is a stoichiometric compound. Second, the <code>input-data</code> directory holds one JSON file for each dataset from the literature (see the <a href="../../reference/dataset_schema.html">dataset schema</a>). Third, <code>magnetic.tdb</code> is a database with the magnetic parameters of fcc Ni, which ESPEI does not generate.</p>
 <p>We start by loading the phase models and the datasets:</p>
-<div id="0eca1bb6" class="cell" data-execution_count="1">
+<div id="b28e0fe1" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -982,7 +982,7 @@ div.csl-indent {
 <section id="generate-the-parameters" class="level2">
 <h2 class="anchored" data-anchor-id="generate-the-parameters">Generate the parameters</h2>
 <p>ESPEI first generates the parameters of each phase from the fixed configuration thermochemical data. For each phase, ESPEI compares candidate models with different numbers of parameters and selects the model that optimally trades model complexity for goodness of fit <span class="citation" data-cites="bocklund2019 bocklund2024">(<a href="#ref-bocklund2019" role="doc-biblioref">Bocklund et al. 2019</a>, <a href="#ref-bocklund2024" role="doc-biblioref">2024</a>)</span>. After the phase models and the datasets, <code>generate_parameters</code> takes the reference state of the pure elements (<code>'SGTE91'</code>), the excess model, and the magnetic database, to which ESPEI adds the generated phases and parameters:</p>
-<div id="39759345" class="cell" data-execution_count="2">
+<div id="214e1b4a" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei <span class="im">import</span> generate_parameters</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.utils <span class="im">import</span> database_symbols_to_fit</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -991,7 +991,7 @@ div.csl-indent {
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>symbols <span class="op">=</span> database_symbols_to_fit(dbf)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>ESPEI generated 14 parameters, named <code>VV0000</code>, <code>VV0001</code>, and so on, and we wrote the database to <code>Mg-Ni-generated.tdb</code>. To see how well the generated parameters describe the phase equilibria, we plot the phase diagram with the phase equilibrium data. We plot every phase diagram in this tutorial on axes of the same size and limits:</p>
-<div id="e9cc664b" class="cell" data-execution_count="3">
+<div id="cbb3bf7c" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad.mapping <span class="im">import</span> TielineStrategy, plot_binary</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.plot <span class="im">import</span> dataplot</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -1017,7 +1017,7 @@ div.csl-indent {
 <section id="fit-the-parameters" class="level2">
 <h2 class="anchored" data-anchor-id="fit-the-parameters">Fit the parameters</h2>
 <p>Next, we fit all the parameters to all the data at once, including the phase equilibria and the activities. The <code>LeastSquaresOptimizer</code> of ESPEI fits the parameters by nonlinear least squares with SciPy, using the derivatives of the residuals of every dataset with respect to the parameters <span class="citation" data-cites="bocklund_jansson">(<a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span>. For the prior of each parameter, we use a normal distribution that is centered on the generated value and whose standard deviation equals the magnitude of the generated value.</p>
-<div id="413f58b2" class="cell" data-execution_count="4">
+<div id="7bfdc0a0" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.optimizers <span class="im">import</span> LeastSquaresOptimizer</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>prior <span class="op">=</span> {<span class="st">'name'</span>: <span class="st">'normal'</span>, <span class="st">'loc_relative'</span>: <span class="fl">1.0</span>, <span class="st">'scale_relative'</span>: <span class="fl">1.0</span>}</span>
@@ -1026,7 +1026,7 @@ div.csl-indent {
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>parameters <span class="op">=</span> {symbol: dbf_fit.symbols[symbol] <span class="cf">for</span> symbol <span class="kw">in</span> symbols}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>The fit finishes in a few seconds and returns a copy of the database with the fitted parameters, which we wrote to <code>Mg-Ni-fit.tdb</code>. First, we compare the calculated enthalpy of mixing of the liquid with the data:</p>
-<div id="d205785f" class="cell" data-execution_count="5">
+<div id="30088ae5" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.plot <span class="im">import</span> plot_interaction</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>plot_interaction(dbf_fit, comps, <span class="st">'LIQUID'</span>, ((<span class="st">'MG'</span>, <span class="st">'NI'</span>),), <span class="st">'HM_MIX'</span>, datasets)<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -1039,7 +1039,7 @@ div.csl-indent {
 </div>
 </div>
 <p>The calculated enthalpy of mixing agrees with the calorimetric data of Feufel and Sommer, which cover the Mg-rich liquid. Then we plot the phase diagram with the fitted parameters. We pass the fitted parameters to <code>TielineStrategy</code> as <code>parameters</code>, which keeps the parameters as symbols in the calculation, so that the next section can take derivatives of the phase diagram with respect to the parameters:</p>
-<div id="3c9ebfaa" class="cell" data-execution_count="6">
+<div id="36a0edda" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>strategy <span class="op">=</span> TielineStrategy(dbf_fit, comps, phases, conds, parameters<span class="op">=</span>parameters)</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="fl">4.5</span>))</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>plot_binary(strategy, tielines<span class="op">=</span><span class="va">False</span>, ax<span class="op">=</span>ax)</span>
@@ -1058,7 +1058,7 @@ div.csl-indent {
 <section id="quantify-and-propagate-the-uncertainty" class="level2">
 <h2 class="anchored" data-anchor-id="quantify-and-propagate-the-uncertainty">Quantify and propagate the uncertainty</h2>
 <p>The derivatives of the residuals at the fitted parameters also give the covariance of the parameters, from the Laplace approximation of the posterior <span class="citation" data-cites="bocklund_jansson">(<a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span>. <code>residual_jacobian</code> calculates the residuals of all the data, their standard deviations, and their derivatives with respect to any parameters of the database at any values, here the fitted parameters at their fitted values. <code>normal_priors</code> calculates the standard deviations of the priors from the generated values of the parameters in <code>dbf</code>, and <code>laplace_covariance</code> calculates the covariance from the residuals and the priors together:</p>
-<div id="ec877555" class="cell" data-execution_count="7">
+<div id="7ad146bd" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.priors <span class="im">import</span> normal_priors</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> laplace_covariance, residual_jacobian</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.utils <span class="im">import</span> unpack_piecewise</span>
@@ -1068,7 +1068,7 @@ div.csl-indent {
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>covariance <span class="op">=</span> laplace_covariance(residuals, prior_deviations)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>Each diagonal element of the covariance is the variance of one parameter. We plot the standard deviation of each parameter divided by the magnitude of the parameter, so that parameters of different sizes and units can be compared:</p>
-<div id="ef5a3353" class="cell" data-execution_count="8">
+<div id="ccedffd5" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.utils <span class="im">import</span> latex_parameter</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>labels <span class="op">=</span> [latex_parameter(dbf_fit, symbol) <span class="cf">for</span> symbol <span class="kw">in</span> symbols]</span>
@@ -1086,7 +1086,7 @@ div.csl-indent {
 </div>
 <p>Several calorimetric and vapor pressure studies measured the enthalpies of formation of MgNi<sub>2</sub> and Mg<sub>2</sub>Ni, so that the parameters of the formation energies of both compounds are known to within a few percent. In contrast, the standard deviations of both coefficients of the L1 parameter of the liquid are about half of their values, which means that the data determine the asymmetry of the liquid less well than the other parameters of the liquid. A parameter like this one is a candidate to determine with new data.</p>
 <p>Every quantity that we calculate from the parameters inherits their uncertainty. To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters <span class="citation" data-cites="bocklund_jansson">(<a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span>. We calculate the enthalpy and the entropy of mixing of the liquid, with the liquid isolated from the other phases at each composition, calculate the derivatives of both properties with <code>ParameterGradient</code>, and plot a band of three standard deviations on each side of each property:</p>
-<div id="8a6847fa" class="cell" data-execution_count="9">
+<div id="b6c1e7ae" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad.property_framework <span class="im">import</span> IsolatedPhase</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> ParameterGradient, standard_deviation</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -1109,7 +1109,7 @@ div.csl-indent {
 </div>
 <p>For the enthalpy of mixing, the band is narrow at the Mg-rich compositions of the calorimetric data and widens toward the Ni-rich liquid, which no enthalpies of mixing cover. For the entropy of mixing, the band is wide at every composition, because no data measure the entropy of the liquid directly, so that only the temperature dependence of the activities and of the liquidus determines the entropy of mixing.</p>
 <p>We propagate the uncertainty to the phase diagram in the same way. <code>phase_boundaries</code> calculates the derivatives of every phase boundary of a phase diagram with respect to the parameters, and <code>phase_nodes</code> calculates those of the nodes where phase boundaries meet, which in a binary phase diagram are the invariant reactions. <code>plot_boundary_uncertainty</code> draws bands of three standard deviations normal to the phase boundaries and to the lines of the invariant reactions, and ellipses of three standard deviations around the phases of the invariant reactions:</p>
-<div id="789b568c" class="cell" data-execution_count="10">
+<div id="f74843fa" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.plot <span class="im">import</span> plot_boundary_uncertainty</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> phase_boundaries, phase_nodes</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -1133,7 +1133,7 @@ div.csl-indent {
 <section id="compute-sensitivities" class="level2">
 <h2 class="anchored" data-anchor-id="compute-sensitivities">Compute sensitivities</h2>
 <p>The covariance shows how well the data determine each parameter, but the covariance does not show which data determine each parameter. For this, the scaled sensitivity <span class="citation" data-cites="otis2016 bocklund_jansson">(<a href="#ref-otis2016" role="doc-biblioref">Otis 2016</a>; <a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span> measures how much the residuals of a dataset change when a parameter changes by one standard deviation, relative to the standard deviations of the data. We calculate the residuals of each dataset and the derivatives of the residuals with <code>dataset_residuals</code>, group the datasets by reference and type of data, and plot the scaled sensitivity per data point:</p>
-<div id="514dcc18" class="cell" data-execution_count="11">
+<div id="f75ca4ca" class="cell" data-execution_count="11">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> collections <span class="im">import</span> defaultdict</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> dataset_residuals, scaled_sensitivity</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -1162,7 +1162,7 @@ div.csl-indent {
 <h2 class="anchored" data-anchor-id="design-an-experiment">Design an experiment</h2>
 <p>Finally, we use the covariance to find the experiment that would add the most information about the parameters. Consider an alloy that is annealed at a temperature and quenched, and whose phase compositions are then measured, e.g.&nbsp;by electron probe microanalysis. If the alloy has two phases, the measured compositions are the ends of the tie-line at the annealing temperature. We measure the value of this experiment by the expected information gain <span class="citation" data-cites="bocklund_jansson">(<a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span>, which is the information that we expect the measured compositions to give about the parameters before we know the values of the measured compositions. It is large where the compositions of the phases change much with the parameters, compared with the standard deviation of the measurement.</p>
 <p>We calculate the expected information gain as a PyCalphad property, so that a <code>Workspace</code> calculates it at every composition and temperature of a grid:</p>
-<div id="04e57b8b" class="cell" data-execution_count="12">
+<div id="5a77635d" class="cell" data-execution_count="12">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad.property_framework <span class="im">import</span> as_property</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> expected_information_gain</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>

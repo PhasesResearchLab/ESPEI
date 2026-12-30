@@ -330,7 +330,7 @@ div.csl-indent {
       <img src="../../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../../">ESPEI v0.10.2.dev2+gf0848f5d4</a> 
+      <a href="../../">ESPEI v0.10.2.dev3+g4f10464f6</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -986,7 +986,7 @@ div.csl-indent {
 <p>We generate the parameters with the following command, which takes a few seconds and writes <code>Cu-Mg-generated.tdb</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">espei</span> <span class="at">--input</span> run_param_gen.yaml</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>To compare the generated phase diagram with the phase equilibrium data, we map the phase diagram with PyCalphad and plot the data with <code>dataplot</code>:</p>
-<div id="2bb42b21" class="cell" data-execution_count="1">
+<div id="68f641bb" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -1047,7 +1047,7 @@ div.csl-indent {
 <p>For the prior of each parameter, we use a normal distribution that is centered on the generated value and whose standard deviation equals the magnitude of the generated value. We run MCMC with the following command:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">espei</span> <span class="at">--input</span> run_mcmc.yaml</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>By default, ESPEI evaluates the chains in parallel on all the cores of the computer. ESPEI writes the samples of every chain at every iteration (the trace) to <code>trace.npy</code>, the log-probability of every sample to <code>lnprob.npy</code>, and the parameters of the sample with the highest probability to <code>Cu-Mg-mcmc.tdb</code>. To keep the repository small, the directory holds <code>mcmc-results.npz</code> instead, which has the trace and the log-probabilities of every 50th iteration of our run. We load the trace and the log-probabilities from it:</p>
-<div id="76fe940a" class="cell" data-execution_count="2">
+<div id="bbd0bf77" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>results <span class="op">=</span> np.load(<span class="st">'mcmc-results.npz'</span>)</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>trace, lnprob, iterations <span class="op">=</span> results[<span class="st">'trace'</span>], results[<span class="st">'lnprob'</span>], results[<span class="st">'iterations'</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
@@ -1056,7 +1056,7 @@ div.csl-indent {
 <section id="check-the-convergence" class="level2">
 <h2 class="anchored" data-anchor-id="check-the-convergence">Check the convergence</h2>
 <p>At the first iteration, the chains are in a small region around the generated parameters and then move toward the parameters with the highest posterior probability. We plot the log-probability of every chain against the iterations:</p>
-<div id="f04d6170" class="cell" data-execution_count="3">
+<div id="421c9b70" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots()</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>ax.plot(iterations, lnprob.T, linewidth<span class="op">=</span><span class="fl">0.5</span>)</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>ax.<span class="bu">set</span>(xlabel<span class="op">=</span><span class="st">'Iteration'</span>, ylabel<span class="op">=</span><span class="st">'Log-probability'</span>)<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -1069,7 +1069,7 @@ div.csl-indent {
 </div>
 </div>
 <p>In the first few hundred iterations, the log-probabilities increase steeply as the chains move from the generated parameters to the parameters with high posterior probability, and after about 700 iterations all the chains have reached the same range of log-probabilities. We discard the first 1000 iterations as burn-in and plot the rest:</p>
-<div id="97b0691c" class="cell" data-execution_count="4">
+<div id="37712c8d" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>BURN_IN <span class="op">=</span> <span class="dv">1000</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>converged <span class="op">=</span> iterations <span class="op">&gt;=</span> BURN_IN</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots()</span>
@@ -1088,7 +1088,7 @@ div.csl-indent {
 <section id="describe-the-samples-with-a-normal-distribution" class="level2">
 <h2 class="anchored" data-anchor-id="describe-the-samples-with-a-normal-distribution">Describe the samples with a normal distribution</h2>
 <p>After the burn-in, the samples describe the posterior of the parameters. We collect the samples in one array of the shape (samples, parameters) and describe the samples by their mean and covariance, which define a normal distribution of the parameters:</p>
-<div id="d3f610f0" class="cell" data-execution_count="5">
+<div id="4f3e34f0" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.utils <span class="im">import</span> database_symbols_to_fit</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>samples <span class="op">=</span> trace[:, converged, :].reshape(<span class="op">-</span><span class="dv">1</span>, trace.shape[<span class="op">-</span><span class="dv">1</span>])</span>
@@ -1097,7 +1097,7 @@ div.csl-indent {
 <span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>symbols <span class="op">=</span> database_symbols_to_fit(dbf)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>A corner plot shows the distribution of each parameter on the diagonal and the joint distribution of each pair of parameters below the diagonal. We use a corner plot to visualize the posterior densities and the ellipses of one and two standard deviations of the normal distribution over the samples:</p>
-<div id="c55f1d40" class="cell" data-execution_count="6">
+<div id="4cef28a3" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> corner</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.utils <span class="im">import</span> latex_parameter</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -1128,7 +1128,7 @@ div.csl-indent {
 <section id="propagate-the-uncertainty" class="level2">
 <h2 class="anchored" data-anchor-id="propagate-the-uncertainty">Propagate the uncertainty</h2>
 <p>To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters <span class="citation" data-cites="bocklund_jansson">(<a href="#ref-bocklund_jansson" role="doc-biblioref">Bocklund, submitted</a>)</span>. We calculate the enthalpy of mixing of the liquid at the mean of the samples, with the liquid isolated from the other phases at each composition, calculate the derivatives of the enthalpy of mixing with <code>ParameterGradient</code>, and plot a band of three standard deviations on each side:</p>
-<div id="64bcf759" class="cell" data-execution_count="7">
+<div id="04f317d2" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad <span class="im">import</span> Workspace</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pycalphad.property_framework <span class="im">import</span> IsolatedPhase</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.plot <span class="im">import</span> plot_interaction</span>
@@ -1153,7 +1153,7 @@ div.csl-indent {
 </div>
 <p>The band is narrower than the scatter of the data, because the band shows the uncertainty of the calculated enthalpy of mixing, which all the data of the liquid determine together, and not the uncertainty of a single measurement.</p>
 <p>For the phase diagram, we map the phase diagram at the mean of the samples, with the parameters as symbols, and calculate the derivatives of the phase boundaries and of the phases of the invariant reactions with respect to the parameters. <code>plot_boundary_uncertainty</code> draws bands of three standard deviations normal to the phase boundaries and to the lines of the invariant reactions, and ellipses of three standard deviations around the phases of the invariant reactions:</p>
-<div id="c4b47eab" class="cell" data-execution_count="8">
+<div id="60d4cd50" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.plot <span class="im">import</span> plot_boundary_uncertainty</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> espei.uncertainty <span class="im">import</span> phase_boundaries, phase_nodes</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
