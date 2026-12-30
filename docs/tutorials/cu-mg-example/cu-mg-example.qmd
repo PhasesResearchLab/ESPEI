@@ -9,7 +9,7 @@ Cu-Mg has been modeled by Coughanowr *et al.* [@coughanowr1991], Zuo and Chang [
 We will generate the parameters of the Calphad models, sample the posterior of the parameters with MCMC, check that the samples have converged, describe the samples with a normal distribution, and propagate the covariance of that distribution to a property of the liquid and to the phase diagram.
 
 For a first ESPEI tutorial, start with the [Mg-Ni tutorial](../mg-ni-example/mg-ni-example.qmd), which introduces the input files and approximates the posterior at the parameters of a least-squares fit instead of sampling the posterior.
-For the methods of uncertainty propagation, see TODO [@todo_uq_paper].
+For the methods of uncertainty propagation, see @bocklund_jansson.
 
 ## Input files
 
@@ -164,7 +164,7 @@ For all five parameters, the normal distribution describes the samples well, whi
 
 ## Propagate the uncertainty
 
-To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@todo_uq_paper].
+To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@bocklund_jansson].
 We calculate the enthalpy of mixing of the liquid at the mean of the samples, with the liquid isolated from the other phases at each composition, calculate the derivatives of the enthalpy of mixing with `ParameterGradient`, and plot a band of three standard deviations on each side:
 
 ```{python}

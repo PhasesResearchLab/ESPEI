@@ -7,7 +7,7 @@ execute:
 In this tutorial, we will assess the Mg-Ni system with ESPEI, starting from thermochemical and phase equilibrium data.
 Mg-Ni was assessed by Jacobs and Spencer [@jacobs1998] and has relatively plentiful data.
 We'll use the Laplace approximation to estimate the parameter uncertainties, propagate those uncertainties to properties, the phase diagram, and to the design of an experiment.
-Details of the optimization and UQ method are described in detail in TODO [@todo_uq_paper].
+Details of the optimization and UQ method are described in detail in @bocklund_jansson.
 
 ## Setup
 
@@ -81,7 +81,7 @@ However, the peritectic formation of Mg~2~Ni lies about 240 K below the data, an
 ## Fit the parameters
 
 Next, we fit all the parameters to all the data at once, including the phase equilibria and the activities.
-The `LeastSquaresOptimizer` of ESPEI fits the parameters by nonlinear least squares with SciPy, using the derivatives of the residuals of every dataset with respect to the parameters [@todo_uq_paper].
+The `LeastSquaresOptimizer` of ESPEI fits the parameters by nonlinear least squares with SciPy, using the derivatives of the residuals of every dataset with respect to the parameters [@bocklund_jansson].
 For the prior of each parameter, we use a normal distribution that is centered on the generated value and whose standard deviation equals the magnitude of the generated value.
 
 ```{python}
@@ -118,7 +118,7 @@ Now the peritectic formation of Mg~2~Ni and the Mg-rich eutectic are within abou
 
 ## Quantify and propagate the uncertainty
 
-The derivatives of the residuals at the fitted parameters also give the covariance of the parameters, from the Laplace approximation of the posterior [@todo_uq_paper].
+The derivatives of the residuals at the fitted parameters also give the covariance of the parameters, from the Laplace approximation of the posterior [@bocklund_jansson].
 `residual_jacobian` calculates the residuals of all the data, their standard deviations, and their derivatives with respect to any parameters of the database at any values, here the fitted parameters at their fitted values.
 `normal_priors` calculates the standard deviations of the priors from the generated values of the parameters in `dbf`, and `laplace_covariance` calculates the covariance from the residuals and the priors together:
 
@@ -150,7 +150,7 @@ In contrast, the standard deviations of both coefficients of the L1 parameter of
 A parameter like this one is a candidate to determine with new data.
 
 Every quantity that we calculate from the parameters inherits their uncertainty.
-To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@todo_uq_paper].
+To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@bocklund_jansson].
 We calculate the enthalpy and the entropy of mixing of the liquid, with the liquid isolated from the other phases at each composition, calculate the derivatives of both properties with `ParameterGradient`, and plot a band of three standard deviations on each side of each property:
 
 ```{python}
@@ -194,7 +194,7 @@ On the Ni-rich side of MgNi~2~, the bands are wide, because only a few liquidus 
 ## Compute sensitivities
 
 The covariance shows how well the data determine each parameter, but the covariance does not show which data determine each parameter.
-For this, the scaled sensitivity [@otis2016; @todo_uq_paper] measures how much the residuals of a dataset change when a parameter changes by one standard deviation, relative to the standard deviations of the data.
+For this, the scaled sensitivity [@otis2016; @bocklund_jansson] measures how much the residuals of a dataset change when a parameter changes by one standard deviation, relative to the standard deviations of the data.
 We calculate the residuals of each dataset and the derivatives of the residuals with `dataset_residuals`, group the datasets by reference and type of data, and plot the scaled sensitivity per data point:
 
 ```{python}
@@ -224,7 +224,7 @@ The solubility of Merica and Waltenberg determines the interaction parameter of 
 Finally, we use the covariance to find the experiment that would add the most information about the parameters.
 Consider an alloy that is annealed at a temperature and quenched, and whose phase compositions are then measured, e.g. by electron probe microanalysis.
 If the alloy has two phases, the measured compositions are the ends of the tie-line at the annealing temperature.
-We measure the value of this experiment by the expected information gain [@todo_uq_paper], which is the information that we expect the measured compositions to give about the parameters before we know the values of the measured compositions.
+We measure the value of this experiment by the expected information gain [@bocklund_jansson], which is the information that we expect the measured compositions to give about the parameters before we know the values of the measured compositions.
 It is large where the compositions of the phases change much with the parameters, compared with the standard deviation of the measurement.
 
 We calculate the expected information gain as a PyCalphad property, so that a `Workspace` calculates it at every composition and temperature of a grid:
@@ -275,4 +275,4 @@ The phase diagram in the previous section has some of its widest bands in this r
 
 In this tutorial, we generated the parameters of Mg-Ni from thermochemical data, fitted the parameters to all the data, propagated the uncertainty of the parameters to the properties of the liquid and to the phase diagram, found which data determine each parameter, and found the most informative next experiment.
 In the [Cu-Mg tutorial](../cu-mg-example/cu-mg-example.qmd), we sample the posterior of the parameters with MCMC instead of approximating the posterior at the fitted parameters.
-For other tasks, the [how-to guides](../../how-to/recipes/plot-phase-diagram-data/index.qmd) show how to plot datasets and how to analyze the results of ESPEI, and TODO [@todo_uq_paper] describes the methods of this tutorial in detail.
+For other tasks, the [how-to guides](../../how-to/recipes/plot-phase-diagram-data/index.qmd) show how to plot datasets and how to analyze the results of ESPEI, and @bocklund_jansson describes the methods of this tutorial in detail.
