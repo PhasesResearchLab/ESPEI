@@ -1,0 +1,15 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["HCP_A3", "LAVES_C36", "LIQUID", "MG2NI"],
+  "conditions": {"P": 101325, "T": [1033.15, 779.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [null]], ["LAVES_C36", ["NI"], [null]], ["MG2NI", ["NI"], [0.3333333333333333]]],
+    [["LIQUID", ["NI"], [null]], ["HCP_A3", ["NI"], [null]], ["MG2NI", ["NI"], [0.3333333333333333]]]
+  ],
+  "reference": "Lambrou1972",
+  "bibtex": "Bagnoud1978",
+  "primary_source": "Lambrou1972",
+  "comment": "Invariant temperatures reported by Bagnoud and Feschotte (1978), p. 118: peritectic (incongruent) melting of Mg2Ni at 760 C, attributed to Lambrou (1972, ref. 17), and the eutectic L -> (Mg) + Mg2Ni at 506 C 'in good agreement with earlier work' (the sentence does not say whether 506 C was measured by Lambrou or by Bagnoud and Feschotte; it is grouped here with the Lambrou value). Mg2Ni is encoded at its stoichiometric composition: according to Bagnoud and Feschotte, Lambrou found no notable deviation from stoichiometry for Mg2Ni. The other phase compositions are not given. Weight 10 = 1000 J/mol / (10 J/mol/K x 10 K), with 10 K the standard deviation of the temperature (the source states no uncertainty) and 10 J/mol/K the typical sensitivity of the ZPF residual to the temperature of the other invariants, because Mg2Ni (MG2NI), the only phase of known composition, has no internal degrees of freedom, so the target hyperplane is undetermined and the driving forces of these rows are zero.",
+  "weight": 10.0
+}

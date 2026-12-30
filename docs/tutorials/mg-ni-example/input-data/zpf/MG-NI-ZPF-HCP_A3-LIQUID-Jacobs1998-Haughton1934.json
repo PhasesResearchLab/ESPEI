@@ -1,0 +1,21 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["HCP_A3", "LIQUID"],
+  "conditions": {
+    "P": 101325,
+    "T": [899.5618838992332, 868.893756845564, 836.6922234392114, 812.1577217962758, 779.9561883899232]
+  },
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.022549558187436758]], ["HCP_A3", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.051693605347473165]], ["HCP_A3", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.07357211343248951]], ["HCP_A3", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.09439513932251234]], ["HCP_A3", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.11419680420919012]], ["HCP_A3", ["NI"], [null]]]
+  ],
+  "weight": 2.0,
+  "bibtex": "Jacobs1998",
+  "primary_source": "Haughton1934",
+  "reference": "Haughton1934",
+  "comment": "Data digizied from Figure 1 in Jacobs1998critical. Removed the first point (LIQUID x_Ni = -0.0024 at 921.0 K), which is the Mg melting point with digitization noise."
+}

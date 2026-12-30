@@ -1,0 +1,13 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["LAVES_C15"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "SM_FORM",
+  "values": [[[0.42]]],
+  "weight": 2.39,
+  "reference": "Eremenko1968",
+  "bibtex": "NayebHashemi1984",
+  "primary_source": "Eremenko1968",
+  "comment": "Entropy of formation of MgCu2 from the emf measurements of Eremenko, Lukashenko and Polotskaya (1968), as tabulated by Nayeb-Hashemi and Clark (1984), Table 7: Delta H = -38.56 kJ/mol and Delta S = 1.26 J/(mol K) per mole of formula unit (+-2.01 kJ/mol and +-2.51 J/(mol K)), divided by 3 to give values per mole of atoms. These are second-law values from the temperature dependence of the emf (Shilov et al. 1998 quote the same enthalpies for 740 K); taken as standard values at 298 K. The original (Russ. Metall. 1968, no. 1, 126-129) was not available. Reported uncertainty: +-2.51 J/(mol K) of formula unit (Table 7) = +-0.837 J/(mol K) of atoms, encoded as weight = 2 J/(mol K) (the standard deviation of SM data in the fit, ESPEI's default of 0.2 J/(mol K) divided by the SM data weight 0.1) / 0.837 J/(mol K) = 2.39."
+}

@@ -1,0 +1,23 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["HCP_A3"],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [1, 1],
+    "sublattice_occupancies": [[[0.96875, 0.03125], [1.0]], [[0.75, 0.25], [1.0]], [[0.5, 0.5], [1.0]], [[0.25, 0.75], [1.0]], [[0.03125, 0.96875], [1.0]]],
+    "sublattice_configurations": [
+      [["CU", "MG"], ["VA"]],
+      [["CU", "MG"], ["VA"]],
+      [["CU", "MG"], ["VA"]],
+      [["CU", "MG"], ["VA"]],
+      [["CU", "MG"], ["VA"]]
+    ]
+  },
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_MIX",
+  "weight": 0.05,
+  "values": [[[-497, -3431, -3638, -1348, 536]]],
+  "bibtex": "Gao2014first",
+  "reference": "Gao2014",
+  "comment": "Fully relaxed DFT calculations from table 5 Weight 0.05 (standard deviation 10 kJ/mol, ESPEI's default 500 J/mol divided by 0.05): no uncertainty is stated, and the SQS mixing enthalpies of FCC, HCP and BCC Cu-Mg of Gao2014first (relaxed), shin2007thesis and Bocklund2017unpublished (constrained) differ by up to 12 kJ/mol at the same composition."
+}

@@ -1,0 +1,14 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "HCP_A3"],
+  "conditions": {"P": 101325, "T": [733.15, 743.15, 753.15]},
+  "output": "ZPF",
+  "values": [
+    [["HCP_A3", ["CU"], [0.0001033]], ["CUMG2", ["CU"], [null]]],
+    [["HCP_A3", ["CU"], [0.0001052]], ["CUMG2", ["CU"], [null]]],
+    [["HCP_A3", ["CU"], [0.0001148]], ["CUMG2", ["CU"], [null]]]
+  ],
+  "reference": "Jones1931",
+  "bibtex": "Jones1931",
+  "comment": "Solubility of Cu in (Mg) from the heat-treatment experiments of Jones (1931), Table VI and pp. 410-411. 460 C: annealing for 4 h dissolves the compound 'up to 0.024-0.03 per cent copper' (0.027 wt.% used); 470 C (further 52.5 h): 0.024 % Cu homogeneous, 0.031 % Cu still contains globules of Mg2Cu (bracket midpoint 0.0275 wt.% used); 480 C: Jones's stated limit '0.03 per cent at 470-480 C' (0.030 wt.% used). wt.% Cu converted to mole fractions with current atomic weights. Jones considered the values uncertain because of the small amounts. Note that Hansen (1927), Stepanov and Kornilov (1935) and Yue (1961) report solubilities 10-20 times larger (see the corresponding datasets). Supersedes an earlier version (B. Bocklund) whose 480 C value (x(Cu)=0.001134) was too large by a factor of 10."
+}

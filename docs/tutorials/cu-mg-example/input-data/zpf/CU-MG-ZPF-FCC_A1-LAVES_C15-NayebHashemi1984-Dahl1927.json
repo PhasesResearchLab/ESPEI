@@ -1,0 +1,17 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["FCC_A1", "LAVES_C15"],
+  "conditions": {"P": 101325, "T": [673.15, 773.15, 798.15, 873.15, 973.15]},
+  "output": "ZPF",
+  "values": [
+    [["FCC_A1", ["MG"], [0.0282]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.044500000000000005]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0506]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.06280000000000001]], ["LAVES_C15", ["MG"], [null]]],
+    [["FCC_A1", ["MG"], [0.0748]], ["LAVES_C15", ["MG"], [null]]]
+  ],
+  "reference": "Dahl1927",
+  "bibtex": "NayebHashemi1984",
+  "primary_source": "Dahl1927",
+  "comment": "Solubility of Mg in (Cu) (solvus against MgCu2) from the resistivity work of Dahl (1927), as tabulated by Nayeb-Hashemi and Clark (1984), Table 2 (at.% Mg): 400 C 2.82, 500 C 4.45, 525 C 5.06, 600 C 6.28, 700 C 7.48. According to footnote (c) of that table the values were 'mostly obtained from solvus curves', i.e. read from Dahl's diagram. Table 2 also lists 8.19 at.% Mg at 730 C, which is above the eutectic temperatures of most authors (722-730 C) and is not included. The original (Wiss. Veroeffentl. Siemens-Konzern 6 (1927) 222-225, in German) was not available."
+}

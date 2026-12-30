@@ -1,0 +1,22 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36", "LIQUID"],
+  "conditions": {
+    "P": 101325,
+    "T": [1052.9025191675792, 1078.970427163198, 1098.9047097480832, 1111.1719605695507, 1120.3723986856517, 1144.906900328587, 1160.2409638554218]
+  },
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.3017104252543936]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.31615598569305514]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.323358314434653]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.33265805583707897]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.33678016479346273]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.35123027000495377]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.3605209218617207]], ["LAVES_C36", ["NI"], [null]]]
+  ],
+  "bibtex": "Jacobs1998",
+  "primary_source": "Micke1996",
+  "reference": "Micke1996",
+  "comment": "Data digizied from Figure 1 in Jacobs1998critical"
+}

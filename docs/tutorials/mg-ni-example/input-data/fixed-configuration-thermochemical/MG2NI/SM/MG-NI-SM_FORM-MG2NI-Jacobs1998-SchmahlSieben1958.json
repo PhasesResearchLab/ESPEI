@@ -1,0 +1,13 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["MG2NI"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["MG"], ["NI"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "SM_FORM",
+  "values": [[[-9.21]]],
+  "weight": 0.494,
+  "reference": "SchmahlSieben1958",
+  "bibtex": "Jacobs1998",
+  "primary_source": "SchmahlSieben1958",
+  "comment": "Entropy of formation of Mg2Ni. From Schmahl and Sieben (1958), vapour pressures by a transpiration method, as tabulated by Jacobs and Spencer (1998), Table 4, for Mg2Ni: Delta_f H = -60.29 kJ/mol and Delta_f S = -27.63 J/(K mol) per mole of formula unit, divided by 3 to give values per mole of atoms. Temperature of reference not stated in Table 4; taken as 298 K. The original was not available."
+}

@@ -1,0 +1,12 @@
+{
+  "components": ["MG", "NI", "VA"],
+  "phases": ["FCC_A1", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1373]},
+  "output": "ZPF",
+  "values": [[["FCC_A1", ["MG"], [0.002]], ["LIQUID", ["MG"], [null]]]],
+  "weight": 1.0,
+  "reference": "MericaWaltenberg",
+  "bibtex": "Jacobs1998",
+  "primary_source": "MericaWaltenberg",
+  "comment": "Solubility of Mg in FCC Ni from Merica and Waltenberg, as reported by Jacobs and Spencer (1998), p. 513: less than 0.2 mol% Mg at 1373 K. The upper bound is encoded as the FCC composition x(Mg) = 0.002 in equilibrium with the liquid at 1373 K, just above the eutectic L -> (Ni) + MgNi2 at 1370 K (Bagnoud and Feschotte 1978). The original was not available."
+}

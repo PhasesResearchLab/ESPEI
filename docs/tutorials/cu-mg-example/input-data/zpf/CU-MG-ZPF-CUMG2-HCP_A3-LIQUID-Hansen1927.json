@@ -1,0 +1,13 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "HCP_A3", "LIQUID"],
+  "conditions": {"P": 101325, "T": [733.15, 758.15]},
+  "output": "ZPF",
+  "values": [
+    [["HCP_A3", ["CU"], [0.001207]], ["CUMG2", ["CU"], [null]]],
+    [["HCP_A3", ["CU"], [0.001726]], ["CUMG2", ["CU"], [null]], ["LIQUID", ["CU"], [null]]]
+  ],
+  "reference": "Hansen1927",
+  "bibtex": "Hansen1927",
+  "comment": "Solubility of Cu in (Mg) from the microscopic examination of annealed and quenched Mg-rich alloys of Hansen (1927), pp. 98-99. 485 C (eutectic temperature): 'The solubility increases from about 0.1 per cent copper at room temperature to about 0.4-0.5 per cent copper at 485 C' (Conclusion); 0.45 wt.% Cu is used and encoded as the (Mg) composition of the three-phase eutectic equilibrium (the text also states that the limit at 485 C 'will not be greater than 0.4-0.5 per cent'). 460 C: alloy No. 2 (0.20 wt.% Cu) was brought into solution by annealing 48 h at 460 C, while alloy No. 3 (0.43 wt.% Cu) treated in the same way still contained undissolved compound; the midpoint 0.315 wt.% Cu is used. wt.% converted to mole fractions with current atomic weights. The room-temperature value is not included. Hansen's solubilities are 10-20 times larger than those of Jones (1931), whose purer alloys gave about 0.03 wt.% Cu (see Jenkin's discussion of this paper, pp. 100-101). Supersedes a version of this dataset taken from Nayeb-Hashemi and Clark (1984)."
+}

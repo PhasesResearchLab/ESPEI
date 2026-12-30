@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1059.85]},
+  "output": "ZPF",
+  "values": [[["LIQUID", ["MG"], [0.3333333333333333]], ["LAVES_C15", ["MG"], [0.3333333333333333]]]],
+  "weight": 17.0,
+  "reference": "Mikheeva1956",
+  "bibtex": "Xiong2008",
+  "primary_source": "Mikheeva1956",
+  "comment": "Congruent melting of C15 Cu2Mg measured by Mikheeva and Babayan (1956) (thermal analysis), the binary end point of their liquidus on the Cu2Mg-Ni2Mg section (x(Mg) = 1/3), digitized from Fig. 4 of Xiong et al. (2008) (p. 677): 786.7 C, read to about +-2 C, converted to K (+273.15). The original was not available. Xiong et al. used the liquidus data of Lieser and Witte and of Mikheeva and Babayan in their assessment (p. 676). Encoded at the stoichiometric composition, as the other congruent melting points."
+}

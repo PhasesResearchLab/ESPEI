@@ -1,0 +1,17 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "FCC_A1", "HCP_A3", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [753.15, 843.15, 828.15, 1072.15, 998.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.84]], ["HCP_A3", ["MG"], [null]], ["CUMG2", ["MG"], [0.6666666666666666]]],
+    [["LIQUID", ["MG"], [0.667]], ["CUMG2", ["MG"], [0.6666666666666666]]],
+    [["LIQUID", ["MG"], [0.585]], ["CUMG2", ["MG"], [0.6666666666666666]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.334]], ["LAVES_C15", ["MG"], [0.334]]],
+    [["LIQUID", ["MG"], [0.22]], ["LAVES_C15", ["MG"], [null]], ["FCC_A1", ["MG"], [null]]]
+  ],
+  "weight": 10.0,
+  "reference": "Urazova1907",
+  "bibtex": "Urazova1907",
+  "comment": "Special points of the Cu-Mg liquidus from Urazov (Urazova) 1907, Table 2 (p. 1574), at.% Cu: eutectic B (L -> Mg + Mg2Cu) 16 at.% Cu, 480 C; distectic C (congruent melting of Mg2Cu) 33.3 at.% Cu, 570 C; eutectic D (L -> Mg2Cu + MgCu2) 41.5 at.% Cu, 555 C; distectic E (congruent melting of MgCu2) 66.6 at.% Cu, 799 C; eutectic F (L -> MgCu2 + Cu) 78 at.% Cu, 725 C. The congruent points are encoded with the liquid and compound at the tabulated composition (Mg2Cu at exactly 2/3, since it is a line compound). In the eutectics, Mg2Cu (CUMG2) is given its stoichiometric composition (Urazov found no solid solubility); the compositions of MgCu2, (Mg) and (Cu) are not given. The individual eutectic arrests of Table 1 are 475-480 C (B), 552-557 C (D) and 720-726 C (F)."
+}

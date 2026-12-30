@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["CUMG2"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-5578.7]]],
+  "weight": 0.199,
+  "reference": "Smith1960",
+  "bibtex": "Smith1960",
+  "comment": "Enthalpy of formation of Mg2Cu at 298 K. Smith and Christian (1960), Knudsen-effusion vapour pressures of Mg over two-phase alloys; for Mg2Cu: Delta F = -(4.0 +- 1.8)e3 - (6.8 +- 3.6) T cal/mol (Eq. 13), i.e. -4.0 kcal/mol and +6.8 cal/(mol K) per mole of formula unit (3 atoms), divided by 3 to give values per mole of atoms; 1 cal = 4.184 J. The authors state that the mean values over the measured temperature range may be taken as 298 K values within the precision of the measurements. King and Kleppa (1964) and Hultgren et al. consider these vapour-pressure enthalpies unreliable (they make Mg2Cu more stable than MgCu2 per atom, contrary to calorimetry); they are included for completeness and should be weighted accordingly. Reported uncertainty: +-1.8 kcal/mol of formula unit (Eq. 13) = +-2.51e+03 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 2.51e+03 J/mol = 0.199."
+}

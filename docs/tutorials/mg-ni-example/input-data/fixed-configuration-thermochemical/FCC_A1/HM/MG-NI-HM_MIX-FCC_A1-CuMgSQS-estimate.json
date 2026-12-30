@@ -1,0 +1,17 @@
+{
+  "components": ["MG", "NI", "VA"],
+  "phases": ["FCC_A1"],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [1, 1],
+    "sublattice_configurations": [[["MG", "NI"], ["VA"]], [["MG", "NI"], ["VA"]], [["MG", "NI"], ["VA"]]],
+    "sublattice_occupancies": [[[0.25, 0.75], [1]], [[0.5, 0.5], [1]], [[0.75, 0.25], [1]]]
+  },
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_MIX",
+  "excluded_model_contributions": ["mag"],
+  "values": [[[3359.5, 4479.4, 3359.5]]],
+  "weight": 0.0001,
+  "reference": "CuMgSQS",
+  "comment": "Not data: the enthalpy of mixing of FCC Mg-Ni without the magnetic contribution, estimated with Ni in place of Cu from the FCC Cu-Mg interaction parameter that ESPEI generates from the SQS mixing enthalpies of FCC Cu-Mg in the Cu-Mg tutorial (Gao et al. 2014, Shin 2007, Bocklund 2017), L0 = 17917 J/mol. Weight 1e-4, so that ESPEI selects an FCC Mg-Ni interaction parameter, while the solubility of Mg in Ni (Merica and Waltenberg) and the other phase equilibria determine its value."
+}

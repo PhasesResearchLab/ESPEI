@@ -1,0 +1,13 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["MG2NI"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["MG"], ["NI"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-16153.3]]],
+  "weight": 0.163,
+  "reference": "Lukashenko1966",
+  "bibtex": "Jacobs1998",
+  "primary_source": "Lukashenko1966",
+  "comment": "Enthalpy of formation of Mg2Ni. From Lukashenko and Eremenko (1966), emf measurements, as tabulated by Jacobs and Spencer (1998), Table 4, for Mg2Ni: Delta_f H = -48.46 kJ/mol and Delta_f S = -14.89 J/(K mol) per mole of formula unit, divided by 3 to give values per mole of atoms. Temperature of reference not stated in Table 4; taken as 298 K. The original was not available."
+}

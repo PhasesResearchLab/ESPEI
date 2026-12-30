@@ -1,24 +1,19 @@
 system:
-  phase_models: phase_models.json      # path to the phases file
-  datasets: input-data  # path to the directory containing input data
-  tags:
-    dft:
-      excluded_model_contributions: ['idmix', 'mag']
-    estimated-entropy:
-      excluded_model_contributions: ['idmix', 'mag']
-output:
-  output_db: Cu-Mg-mcmc.tdb               # what to name the output TDB file
-  verbosity: 2                            # levels of verbosity. Choose 0, 1 or 2 for Warnings, Info, or Debug
-  tracefile: trace.npy
-  probfile:  lnprob.npy
-  logfile:   mcmc-log.txt
+  phase_models: phase_models.json
+  datasets: input-data
 mcmc:
-  iterations: 2000
-  save_interval: 1
-  scheduler: null  # don't parallelize, just run on one core
-  input_db: Cu-Mg-generated.tdb
-  chains_per_parameter: 4
-  prior:
-    name: normal
+  input_db: Cu-Mg-generated.tdb  # the generated parameters are the starting point
+  iterations: 3000
+  chains_per_parameter: 8
+  prior:                         # normal distribution centered on each generated parameter,
+    name: normal                 # with the magnitude of the parameter as its standard deviation
     loc_relative: 1.0
     scale_relative: 1.0
+  data_weights:
+    SM: 0.1                      # entropy data have a standard deviation of 2 J/mol-K
+output:
+  output_db: Cu-Mg-mcmc.tdb
+  tracefile: trace.npy
+  probfile: lnprob.npy
+  logfile: mcmc-log.txt
+  verbosity: 1

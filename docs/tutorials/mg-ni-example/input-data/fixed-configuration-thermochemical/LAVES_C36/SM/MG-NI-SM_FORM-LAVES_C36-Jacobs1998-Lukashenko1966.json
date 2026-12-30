@@ -1,0 +1,13 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["NI"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "SM_FORM",
+  "values": [[[-3.893]]],
+  "weight": 1.02,
+  "reference": "Lukashenko1966",
+  "bibtex": "Jacobs1998",
+  "primary_source": "Lukashenko1966",
+  "comment": "Entropy of formation of MgNi2. From Lukashenko and Eremenko (1966), emf measurements, as tabulated by Jacobs and Spencer (1998), Table 4, for MgNi2: Delta_f H = -59.91 kJ/mol and Delta_f S = -11.68 J/(K mol) per mole of formula unit, divided by 3 to give values per mole of atoms. Temperature of reference not stated in Table 4; taken as 298 K. The original was not available."
+}

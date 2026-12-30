@@ -1,0 +1,12 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["MG2NI"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["MG"], ["NI"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-22314.7]]],
+  "weight": 0.163,
+  "reference": "Smith1960",
+  "bibtex": "Smith1960",
+  "comment": "Enthalpy of formation of Mg2Ni. Smith and Christian (1960), Knudsen-effusion vapour pressures of Mg over two-phase Ni-Mg alloys; for Mg2Ni: Delta F = -(16.0 +- 2.2)e3 + (6.0 +- 2.9) T cal/mol (Eq. 14) per mole of formula unit, divided by 3 to give values per mole of atoms (1 cal = 4.184 J), taken as 298 K values. King and Kleppa (1964) note that these data make Mg2Ni more stable than MgNi2 per atom, contrary to calorimetry. Reported uncertainty: +-2.2 kcal/mol of formula unit (Eq. 14) = +-3.07e+03 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 3.07e+03 J/mol = 0.163."
+}

@@ -1,336 +1,207 @@
 ---
-title: "Cu-Mg Example"
+title: "Cu-Mg (MCMC)"
 execute:
   warning: false
 ---
 
-The Cu-Mg binary system is an interesting and simple binary subsystem
-for light metal alloys. It has been modeled in the literature by
-[@coughanowr1991], [@zuo1993], and [@zhou2007] and was featured as a case study in
-Computational Thermodynamics: The Calphad Method [@lukas2007book].
+In this tutorial, we will assess the Cu-Mg system with ESPEI from the command line and sample the uncertainty of the parameters with Markov Chain Monte Carlo (MCMC).
+Cu-Mg has been modeled by Coughanowr *et al.* [@coughanowr1991], Zuo and Chang [@zuo1993], and Zhou *et al.* [@zhou2007], and the book by Lukas, Fries, and Sundman [@lukas2007book] uses Cu-Mg as a case study.
+We will generate the parameters of the Calphad models, sample the posterior of the parameters with MCMC, check that the samples have converged, describe the samples with a normal distribution, and propagate the covariance of that distribution to a property of the liquid and to the phase diagram.
 
-Here we will combine results from firstprinciples density functional theory
-calculations and experimental data for individual phases to generate a
-initial set of Calphad model parameters and phase diagram.
-Then that database will be used as a starting point for a
-Markov Chain Monte Carlo (MCMC) Bayesian optimization of the parameters
-to fit thermochemical data and phase diagram data simultaneously.
+For a first ESPEI tutorial, start with the [Mg-Ni tutorial](../mg-ni-example/mg-ni-example.qmd), which introduces the input files and approximates the posterior at the parameters of a least-squares fit instead of sampling the posterior.
+For the methods of uncertainty propagation, see @bocklund_jansson.
 
-## Input data
+## Input files
 
-All datasets and input files for this tutorial can be found at the
-[ESPEI GitHub repository](https://github.com/phasesresearchlab/espei) in the [Cu-Mg example directory](https://github.com/phasesresearchlab/espei/tree/master/docs/tutorials/cu-mg-example).
-The input files will be very breifly explained in this tutorial so that you are able to
-know their use. More detailed description of the files is found on the relevant schema reference documentation pages.
+All the input files for this tutorial are in the [Cu-Mg example directory](https://github.com/phasesresearchlab/espei/tree/master/docs/tutorials/cu-mg-example) of the ESPEI repository.
+Download the directory and run the commands and the code of this tutorial from inside the directory.
 
-## Phases and Calphad models
-
-The Cu-Mg system contains five stable phases: liquid, disordered fcc and
-hcp, the C15 Laves phase and the CuMg2 phase. All of these phases will
-be modeled as solution phases, except for CuMg2, which will be
-represented as a stoichiometric compound. The phase names and
-corresponding sublattice models are as follows:
-
-```
-    LIQUID:    (CU, MG)1
-    CUMG2:     (CU)1 (MG)2
-    FCC_A1:    (CU, MG)1
-    HCP_A3:    (CU, MG)1
-    LAVES_C15: (CU, MG)2 (CU, MG)1
-```
-
-These phase names and sublattice models are described in the JSON file
-`phase_models.json` file (see the [Phase Models Schema](../../reference/phase_models_schema.qmd) for more details):
+The phase models describe the five stable phases of Cu-Mg, which are the liquid, the fcc and hcp solutions, the C15 Laves phase Cu~2~Mg with Cu and Mg on both sublattices, and the stoichiometric compound CuMg~2~:
 
 ``` {.json filename="phase_models.json"}
 {{< include phase_models.json >}}
 ```
 
-## Running ESPEI
+In the `input-data` directory, the datasets are enthalpies and entropies of formation of the compounds, enthalpies of mixing of the solution phases, activities of Mg, and phase equilibria.
 
-ESPEI has two types of fitting \-- parameter generation and MCMC
-optimization. The parameter generation step uses experimental and
-first-principles data of the derivatives of the Gibbs free energy to
-parameterize the Gibbs energies of each individual phase. The MCMC
-optimization step fits the generated parameters to experimental phase
-equilibria data. These two fitting procedures can be used together to
-fully assess a given system. For clarity, we will preform these steps
-separately to fit Cu-Mg. The next two sections are devoted to describing
-ESPEI's parameter generation and optimization.
+## Generate the parameters
 
-The datasets provided here are already well formed, but, you should get in the
-habit of checking datasets before running ESPEI.
-ESPEI has a tool to help find and report problems in your
-datasets. This is automatically run when you load the datasets, but will
-fail on the first error. Running the following commmand (assuming from
-here on that you are in the `cu-mg-example` tutorial folder from
-[GitHub](https://github.com/phasesresearchlab/espei/tree/master/docs/tutorials/cu-mg-example)):
-
-``` bash
-espei --check-datasets input-data
-```
-
-The benefit of the this approach is that all of the datasets will be
-checked and reported at once. If there are any failures, a list of them
-will be reported with the two main types of errors being `JSONError`,
-for which you should read the JSON section of the [dataset schema](../../reference/dataset_schema.qmd#json-format), or `DatasetError`, which are
-related to the validity of your datasets scientifically (maching
-conditions and values shape, etc.). The `DatasetError` messages are
-designed to be clear, so please open a [discussion on
-GitHub](https://github.com/PhasesResearchLab/ESPEI/discussions) if there is
-any confusion.
-
-### Generating Calphad model parameters
-
-By using the `phase_models.json` phase description for the fit settings
-and passing all of the input data in the `input-data` folder, we can
-first use ESPEI to generate a phase diagram based on single-phase
-experimental and DFT data. Currently all of the input datasets must be
-formation properties, and it can be seen that the formation enthalpies
-are defined from DFT and experiments for the Laves and CuMg2 phases.
-Mixing enthalpies are defined for the for the fcc, hcp, and Laves phases
-from DFT and for liquid from experimental measurements.
-
-The following command will generate a database named `Cu-Mg-generated.tdb`
-with parameters selected and fit by ESPEI:
-
-    espei --input run_param_gen.yaml
-
-where `run_param_gen.yaml` is an
-[ESPEI input file](../../reference/yaml_input_schema.qmd)
-with the following contents
+The command line interface of ESPEI reads its settings from a YAML file (see the [YAML input schema](../../reference/yaml_input_schema.qmd)).
+For parameter generation, the YAML file names the phase models, the datasets, the reference state of the pure elements, the excess model, and the database to write:
 
 ``` {.yaml filename="run_param_gen.yaml"}
 {{< include run_param_gen.yaml >}}
 ```
 
-The calculation should be relatively quick, on the order of a minute of
-runtime. With the above command, only mininmal output (warnings) will be
-reported. You can increase the verbosity to report info messages by
-setting the `output.verbosity` key to `1` or debug messages with `2`.
+We generate the parameters with the following command, which takes a few seconds and writes `Cu-Mg-generated.tdb`:
 
-With the following code, we can look at the generated phase diagram and
-compare it to our data.
+``` bash
+espei --input run_param_gen.yaml
+```
 
-``` {python}
-# import everything we need in one spot
+To compare the generated phase diagram with the phase equilibrium data, we map the phase diagram with PyCalphad and plot the data with `dataplot`:
+
+```{python}
+import json
 import matplotlib.pyplot as plt
 import numpy as np
-from pycalphad import Database, binplot, variables as v
+from pycalphad import Database, variables as v
+from pycalphad.mapping import TielineStrategy, plot_binary
 from espei.datasets import load_datasets, recursive_glob
 from espei.plot import dataplot
 
-# load the experimental and DFT datasets
-datasets = load_datasets(recursive_glob("input-data"))
+datasets = load_datasets(recursive_glob('input-data'))
+with open('phase_models.json') as fp:
+    phases = list(json.load(fp)['phases'])
+comps = ['CU', 'MG', 'VA']
+conds = {v.N: 1, v.P: 101325, v.T: (500, 1500, 10), v.X('MG'): (0, 1, 0.01)}
 
-# Plot initial phase diagram with generated parameters
-
-# load database we generated
-dbf = Database("Cu-Mg-generated.tdb")
-comps = ["CU", "MG", "VA"]
-phases = list(dbf.phases.keys())
-conds = {v.N: 1, v.P: 101325, v.T: (500, 1500, 10), v.X("MG"): (0, 1, 0.02)}
-
-# plot the phase diagram and data
-ax = binplot(dbf, comps, phases, conds)
+dbf = Database('Cu-Mg-generated.tdb')
+strategy = TielineStrategy(dbf, comps, phases, conds)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
 dataplot(comps, phases, conds, datasets, ax=ax)
-fig = ax.figure
-fig.show()
+ax.set(xlim=(0, 1), ylim=(500, 1500));
 ```
 
-We can see that the phase diagram is already very reasonable compared to
-the experimental points. The liquidus temperatures and the solubilities
-of the fcc and Laves phases are the key differences between the
-equilibrium data and our first-principles phase diagram. The next
-section will discuss using ESPEI to optimize the parameters selected and
-calculated based on all the data.
+With only the generated parameters the phase diagram is topologically reasonable.
+However, CuMg~2~ melts about 90 K above the data, the C15 phase melts about 80 K below the data, and fcc dissolves almost no Mg, because parameter generation does not use the phase equilibria.
 
-### Refining model parameters with MCMC
+## Sample the posterior with MCMC
 
-With the data in the `input data` directory, ESPEI generated `{python} len([sym for sym in dbf.symbols if sym.startswith("VV")])` parameters to
-fit. For systems with more components, solution phases, and input data,
-may more parameters could be required to describe the thermodynamics of
-the specific system well. Because they describe Gibbs free energies,
-parameters in Calphad models are highly correlated in both single-phase
-descriptions and for describing equilibria between phases. For large
-systems, global numerical optimization of many parameters simultaneously
-is computationally intractable.
-
-To combat the problem of optimizing many paramters, ESPEI uses MCMC, a
-stochastic optimzation method.
-
-Now we will use our zero phase fraction equilibria data to optimize our
-first-principles database with MCMC. The following command will take the
-database we created in the single-phase parameter selection and perform
-a MCMC optimization, creating a `cu-mg_mcmc.tdb`:
-
-```bash
-espei --input run_mcmc.yaml
-```
-
-where `run_mcmc.yaml` is an [ESPEI input file](../../reference/yaml_input_schema.qmd) with the following structure
+ESPEI samples the posterior of the parameters with the ensemble sampler of emcee [@foreman-mackey2013], which moves many chains, or walkers, through the space of the parameters together [@bocklund2019].
+After many iterations, the positions of the chains are samples from the posterior.
+The YAML file for MCMC names the generated database as the starting point and sets the number of iterations, the number of chains per parameter, the prior, and the data weights:
 
 ``` {.yaml filename="run_mcmc.yaml"}
 {{< include run_mcmc.yaml >}}
 ```
 
-ESPEI defaults to run 1000 iterations and depends on calculating
-equilibrium in pycalphad several times for each iteration and the
-optimization is compute-bound. Fortunately, MCMC optimzations are
-embarrasingly parallel and ESPEI allows for parallelization using
-[dask](http://dask.pydata.org/).
+For the prior of each parameter, we use a normal distribution that is centered on the generated value and whose standard deviation equals the magnitude of the generated value.
+We run MCMC with the following command:
 
-Finally, we can use the newly optimized database to plot the phase
-diagram
-
-``` {python}
-# load the database from after the MCMC run
-dbf = Database("Cu-Mg-mcmc.tdb")
-comps = ["CU", "MG", "VA"]
-phases = list(dbf.phases.keys())
-conds = {v.N: 1, v.P: 101325, v.T: (500, 1500, 10), v.X("MG"): (0, 1, 0.02)}
-
-# plot the phase diagram and data
-ax = binplot(dbf, comps, phases, conds)
-dataplot(comps, phases, conds, datasets, ax=ax)
-fig = ax.figure
-fig.show()
+``` bash
+espei --input run_mcmc.yaml
 ```
 
-## Analyzing ESPEI results
+By default, ESPEI evaluates the chains in parallel on all the cores of the computer.
+ESPEI writes the samples of every chain at every iteration (the trace) to `trace.npy`, the log-probability of every sample to `lnprob.npy`, and the parameters of the sample with the highest probability to `Cu-Mg-mcmc.tdb`.
+To keep the repository small, the directory holds `mcmc-results.npz` instead, which has the trace and the log-probabilities of every 50th iteration of our run.
+We load the trace and the log-probabilities from it:
 
-After finishing a MCMC run, you will want to analyze your results.
-
-All of the MCMC results will be maintained in two output files, which
-are serialized NumPy arrays. The file names are set in the
-`run_mcmc.yaml` file. The filenames are set by `output.tracefile` and
-`output.probfile`
-([documentation](../../reference/yaml_input_schema.qmd#tracefile))
-and the defaults are `trace.npy` and `lnprob.npy`, respectively.
-
-The `tracefile` contains all of the parameters that were proposed over
-all chains and iterations (the trace). The `probfile` contains all of
-calculated log probabilities for all chains and iterations (as negative
-numbers, by convention).
-
-There are several aspects of your data that you may wish to analyze. The
-next sections will explore some of the options.
-
-``` {python}
-from espei.analysis import truncate_arrays
-# load our trace and lnprob files to use in later analysis steps
-# ESPEI writes trace.npy and lnprob.npy; the documentation stores this run as a
-# compressed .npz archive to keep the repository small.
-mcmc_results = np.load("mcmc-results.npz")
-trace = mcmc_results["trace"]
-lnprob = mcmc_results["lnprob"]
-trace, lnprob = truncate_arrays(trace, lnprob)
-```
-
-
-``` {python}
-from espei.utils import database_symbols_to_fit, optimal_parameters
-# load our trace and lnprob files to use in later analysis steps
-# ESPEI writes trace.npy and lnprob.npy; the documentation stores this run as a
-# compressed .npz archive to keep the repository small.
-mcmc_results = np.load("mcmc-results.npz")
-trace = mcmc_results["trace"]
-lnprob = mcmc_results["lnprob"]
-trace, lnprob = truncate_arrays(trace, lnprob)
-
-dbf = Database("Cu-Mg-generated.tdb")
-opt_params = dict(zip(database_symbols_to_fit(dbf), optimal_parameters(trace, lnprob)))
-# Update the symbols in the database, this database can now be used in PyCalphad calculations
-dbf.symbols.update(opt_params)
-# dbf.to_file("Cu-Mg-mcmc-2.tdb")  # if desired, write out the database
-
-```
-
-### Probability convergence
-
-First we'll plot how the probability changes for all of the chains as a
-function of iterations. This gives a qualitative view of convergence.
-There are several quantitative metrics that we won't explore here, such
-as autocorrelation. Qualitatively, this run does not appear converged
-after 115 iterations.
-
-``` {python}
-iterations = np.arange(1, trace.shape[1]+1)
-fig, ax = plt.subplots()
-ax.plot(iterations, lnprob.T)
-ax.set_title("log-probability convergence")
-ax.set_xlabel("iterations")
-ax.set_ylabel("lnprob")
-ax.set_yscale("symlog")  # log-probabilties are often negative, symlog gives log scale for negative numbers
-fig.show()
-```
-
-Next we'll discard a number of iterations to account for the MCMC optimizer reaching the typical set.
 ```{python}
-burn_in_iterations = 1000
+results = np.load('mcmc-results.npz')
+trace, lnprob, iterations = results['trace'], results['lnprob'], results['iterations']
+```
+
+Here the trace has the shape (chains, iterations, parameters), and the log-probabilities have the shape (chains, iterations).
+
+## Check the convergence
+
+At the first iteration, the chains are in a small region around the generated parameters and then move toward the parameters with the highest posterior probability.
+We plot the log-probability of every chain against the iterations:
+
+```{python}
 fig, ax = plt.subplots()
-ax.plot(iterations[burn_in_iterations:], lnprob[:,burn_in_iterations:].T)
-ax.set_title("log-probability convergence")
-ax.set_xlabel("iterations")
-ax.set_ylabel("lnprob")
-fig.show()
+ax.plot(iterations, lnprob.T, linewidth=0.5)
+ax.set(xlabel='Iteration', ylabel='Log-probability');
 ```
 
-After discarding the first `{python} burn_in_iterations` iterations as burn-in, we can see the chains are mixing well and exploring near the mode of the distribution.
+In the first few hundred iterations, the log-probabilities increase steeply as the chains move from the generated parameters to the parameters with high posterior probability, and after about 700 iterations all the chains have reached the same range of log-probabilities.
+We discard the first 1000 iterations as burn-in and plot the rest:
 
-### Visualizing the trace of each parameter
-
-We would like to see how each parameter changed during the iterations.
-For brevity in the number of plots we'll plot all the chains for each
-parameter on the same plot. Here we are looking to see how the
-parameters explore the space and converge to a solution.
-
-``` {python}
-num_chains = trace.shape[0]
-num_parameters = 3 # only plot the first three parameters, for all of them use `trace.shape[2]`
-for parameter in range(num_parameters):
-    fig, ax = plt.subplots()
-    ax.set_xlabel('Iterations')
-    ax.set_ylabel('Parameter value')
-    for chain in range(num_chains):
-        ax.plot(trace[chain, :, parameter])
-plt.show()
+```{python}
+BURN_IN = 1000
+converged = iterations >= BURN_IN
+fig, ax = plt.subplots()
+ax.plot(iterations[converged], lnprob[:, converged].T, linewidth=0.5)
+ax.set(xlabel='Iteration', ylabel='Log-probability');
 ```
 
+After the burn-in, the log-probabilities of the chains fluctuate around a constant value without a trend, which shows that the chains sample the posterior.
+Another check of convergence is the trace of each parameter, which the [how-to guides](../../how-to/recipes/mcmc-parameter-traces/index.qmd) show how to plot.
 
-### Corner plots
+## Describe the samples with a normal distribution
 
-In a corner plot, the distributions for each parameter are plotted along
-the diagonal and covariances between them under the diagonal. A more
-circular covariance means that parameters are not correlated to each
-other, while elongated shapes indicate that the two parameters are
-correlated. Strongly correlated parameters are expected for some
-parameters in Calphad models within phases or for phases in equilibrium,
-because increasing one parameter while decreasing another would give a
-similar error.
+After the burn-in, the samples describe the posterior of the parameters.
+We collect the samples in one array of the shape (samples, parameters) and describe the samples by their mean and covariance, which define a normal distribution of the parameters:
 
-``` {python}
-#| warning:  false
+```{python}
+from espei.utils import database_symbols_to_fit
+
+samples = trace[:, converged, :].reshape(-1, trace.shape[-1])
+mean = samples.mean(axis=0)
+covariance = np.cov(samples, rowvar=False)
+symbols = database_symbols_to_fit(dbf)
+```
+
+A corner plot shows the distribution of each parameter on the diagonal and the joint distribution of each pair of parameters below the diagonal.
+We use a corner plot to visualize the posterior densities and the ellipses of one and two standard deviations of the normal distribution over the samples:
+
+```{python}
 import corner
-fig = plt.figure(figsize=(16,16)) # this is a little condensed for the web view
-# flatten the along the first dimension containing all the chains in parallel
-corner.corner(trace[:, burn_in_iterations:, :].reshape(-1, trace.shape[-1]), fig=fig)
-fig.show()
+from espei.utils import latex_parameter
+
+# a and b of CuMg2, L0 and L1 of the liquid, and an interaction parameter of C15
+index = [symbols.index(symbol) for symbol in ['VV0001', 'VV0000', 'VV0014', 'VV0013', 'VV0012']]
+fig = corner.corner(samples[:, index], labels=[latex_parameter(dbf, symbols[i]) for i in index], hist_kwargs={'density': True})
+axes = np.array(fig.axes).reshape(len(index), len(index))
+circle = np.stack([np.cos(np.linspace(0, 2 * np.pi, 100)), np.sin(np.linspace(0, 2 * np.pi, 100))])
+for row, i in enumerate(index):
+    x = np.linspace(*axes[row, row].get_xlim(), 200)
+    sigma = np.sqrt(covariance[i, i])
+    axes[row, row].plot(x, np.exp(-0.5 * ((x - mean[i]) / sigma)**2) / (sigma * np.sqrt(2 * np.pi)), color='tab:orange')
+    for col, j in enumerate(index[:row]):
+        values, vectors = np.linalg.eigh(covariance[np.ix_([j, i], [j, i])])
+        for n in (1, 2):
+            ellipse = mean[[j, i], None] + n * vectors @ (np.sqrt(values)[:, None] * circle)
+            axes[row, col].plot(*ellipse, color='tab:orange')
 ```
 
-Ultimately, there are many features to explore and we have only covered
-a few basics. Since all of the results are stored as arrays, you are
-free to analyze using whatever methods are relevant.
+The two coefficients of the Gibbs energy of CuMg~2~ are strongly anticorrelated, because the data determine the Gibbs energy of CuMg~2~ at the temperatures of the phase equilibria better than the data determine either coefficient alone.
+Of the five parameters, the data determine the C15 interaction parameter and the *b* coefficient of CuMg~2~ least well, with standard deviations of about half of the means of the samples.
+For all five parameters, the normal distribution describes the samples well, which justifies describing the posterior by the mean and the covariance of the samples in the next section.
 
-## Summary
+## Propagate the uncertainty
 
-ESPEI allows thermodynamic databases to be easily reoptimized with
-little user interaction, so more data can be added later and the
-database reoptimized at the cost of only computer time. In fact, the
-existing database from estimates can be used as a starting point, rather
-than one directly from first-principles, and the database can simply be
-modified to match any new data.
+To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@bocklund_jansson].
+We calculate the enthalpy of mixing of the liquid at the mean of the samples, with the liquid isolated from the other phases at each composition, calculate the derivatives of the enthalpy of mixing with `ParameterGradient`, and plot a band of three standard deviations on each side:
 
-## Acknowledgements
+```{python}
+from pycalphad import Workspace
+from pycalphad.property_framework import IsolatedPhase
+from espei.plot import plot_interaction
+from espei.uncertainty import ParameterGradient, standard_deviation
 
-Credit for initially preparing the datasets goes to Aleksei Egorov.
+parameters = dict(zip(symbols, mean))
+dbf.symbols.update(parameters)
+x_mg = np.linspace(0.01, 0.99, 50)
+wks = Workspace(dbf, comps, ['LIQUID'], {v.N: 1, v.P: 101325, v.T: 1100, v.X('MG'): x_mg}, parameters=parameters)
+liquid = IsolatedPhase('LIQUID', wks)
+hm_mix = np.squeeze(wks.get(liquid('HM_MIX')))
+sigma = standard_deviation(np.squeeze(wks.get(liquid(ParameterGradient(['HM_MIX'], symbols)))), covariance)
+ax = plot_interaction(dbf, comps, 'LIQUID', (('CU', 'MG'),), 'HM_MIX', datasets)
+ax.fill_between(x_mg, hm_mix - 3 * sigma, hm_mix + 3 * sigma, alpha=0.3);
+```
+
+The band is narrower than the scatter of the data, because the band shows the uncertainty of the calculated enthalpy of mixing, which all the data of the liquid determine together, and not the uncertainty of a single measurement.
+
+For the phase diagram, we map the phase diagram at the mean of the samples, with the parameters as symbols, and calculate the derivatives of the phase boundaries and of the phases of the invariant reactions with respect to the parameters.
+`plot_boundary_uncertainty` draws bands of three standard deviations normal to the phase boundaries and to the lines of the invariant reactions, and ellipses of three standard deviations around the phases of the invariant reactions:
+
+```{python}
+from espei.plot import plot_boundary_uncertainty
+from espei.uncertainty import phase_boundaries, phase_nodes
+
+strategy = TielineStrategy(dbf, comps, phases, conds, parameters=parameters)
+boundaries = phase_boundaries(strategy, symbols)
+nodes = phase_nodes(strategy, symbols)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+plot_binary(strategy, tielines=False, ax=ax)
+dataplot(comps, phases, conds, datasets, ax=ax)
+ax.set(xlim=(0, 1), ylim=(500, 1500))
+plot_boundary_uncertainty(boundaries, nodes, covariance, ax=ax);
+```
+
+The bands are narrow along the liquidus and at the invariant reactions, which many datasets constrain, and wider along the solubility of Mg in fcc.
+

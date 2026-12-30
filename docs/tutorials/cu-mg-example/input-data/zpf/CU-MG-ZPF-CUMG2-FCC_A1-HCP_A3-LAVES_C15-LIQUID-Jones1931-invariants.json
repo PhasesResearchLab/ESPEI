@@ -1,0 +1,16 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "FCC_A1", "HCP_A3", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [758.15, 825.15, 995.15, 841.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.8548]], ["HCP_A3", ["MG"], [0.999885]], ["CUMG2", ["MG"], [0.6666666666666666]]],
+    [["LIQUID", ["MG"], [0.58]], ["CUMG2", ["MG"], [0.6666666666666666]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.2193]], ["LAVES_C15", ["MG"], [null]], ["FCC_A1", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.6666666666666666]], ["CUMG2", ["MG"], [0.6666666666666666]]]
+  ],
+  "weight": 9.2,
+  "reference": "Jones1931",
+  "bibtex": "Jones1931",
+  "comment": "Invariant equilibria of Jones (1931), Summary p. 412 and text pp. 403-407. (1) L -> (Mg) + Mg2Cu at 485 C: eutectic liquid from the analysis of the large eutectic ingot (p. 404: 30.74 and 30.77 % Cu, mean 30.755 wt.% Cu; summary '30.7 per cent copper'); (Mg) composition 'about 0.03 per cent [Cu] near the eutectic temperature' (Summary, p. 411). (2) L -> Mg2Cu + MgCu2 at 552 C: liquid 65.44 wt.% Cu (alloy No. 65, single arrest at 552 C; summary '65.4 per cent'). (3) L -> MgCu2 + (Cu) at 722 C: liquid 90.30 wt.% Cu (analysis of a chill-cast eutectic ingot, p. 407; summary '90.3 per cent'). (4) Congruent melting of Mg2Cu at 568 C: p. 406 states an interval of 16 C between the melting point of Mg2Cu and the 552 C eutectic. wt.% converted to mole fractions with current atomic weights. Mg2Cu (CUMG2) is given its stoichiometric composition: Jones states that Mg2Cu and MgCu2 'do not form solid solutions'. The MgCu2 (LAVES_C15) compositions are left unspecified because later X-ray and microprobe work (Sederman 1934, Bagnoud and Feschotte 1978) established a homogeneity range that Jones could not detect; the (Cu) composition at 722 C is not stated numerically by Jones (his quenching results bracket the solidus at 730 C between 2.518 and 2.815 wt.% Mg). The individual eutectic arrests in Tables I-III are 484-487.5 C (E1), 551-553 C (E2) and 721-722 C (E3). Jones gives no explicit melting point for MgCu2 (liquidus maximum 820 C at 84.27 % Cu, Table II)."
+}

@@ -1,0 +1,23 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LIQUID", "MG2NI"],
+  "conditions": {
+    "P": 101325,
+    "T": [833.6254107338443, 781.4895947426066, 879.6276013143483, 916.4293537787514, 959.3647316538883, 994.6330777656079, 1011.5005476451258, 1022.2343921139101]
+  },
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.12342317443094378]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.11315497049085607]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.1388971348435372]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.15542998957028906]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.1854486766095819]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.2185996890422067]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.23933058771477858]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.2663056644590255]], ["MG2NI", ["NI"], [null]]]
+  ],
+  "bibtex": "Jacobs1998",
+  "primary_source": "Haughton1934",
+  "reference": "Haughton1934",
+  "comment": "Data digizied from Figure 1 in Jacobs1998critical"
+}

@@ -1,0 +1,11 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1420.15]},
+  "output": "ZPF",
+  "values": [[["LIQUID", ["NI"], [0.666]], ["LAVES_C36", ["NI"], [0.666]]]],
+  "reference": "Bagnoud1978",
+  "bibtex": "Bagnoud1978",
+  "comment": "Invariant equilibria involving MgNi2 (LAVES_C36) from Bagnoud and Feschotte (1978), p. 118 and Fig. 5. (1) Congruent melting of MgNi2 at 1147 +- 3 C (their DTA); the composition of the maximum is read from Fig. 5 (apex of the MgNi2 domain at about 33.4 at.% Mg, x(Ni)=0.666). (2) Eutectic L -> (Ni) + MgNi2 at 1097 C, drawn in Fig. 5 but 'not verified' by the authors (the temperature is from earlier work); the MgNi2 composition at this temperature, 32.2 +- 0.2 at.% Mg (x(Ni)=0.678), is the microprobe value labelled in Fig. 5 (right) (micrography, left panel: ~32.7 at.% Mg). (3) Peritectic L + MgNi2 -> Mg2Ni at 760 C (temperature from Lambrou 1972, see the Bagnoud1978-Lambrou1972 dataset); MgNi2 composition 34.0 +- 0.2 at.% Mg (x(Ni)=0.660), microprobe value labelled in Fig. 5 (micrography: ~33.7 at.% Mg). The authors consider the microprobe values the most reliable. Liquid, (Ni) and Mg2Ni compositions are not given. Supersedes the Bagnoud1978 data previously taken from Jacobs1998 Fig. 2 (secondary). Weight 12 = 1000 J/mol / (8.39 J/mol/K x 10 K), with 10 K the larger of the stated uncertainty (3 C) and 10 K and 8.39 J/mol/K the sensitivity of the ZPF residual to the temperature at the fit. This file holds row (1); rows (2) and (3) are in MG-NI-ZPF-FCC_A1-LAVES_C36-LIQUID-MG2NI-Bagnoud1978-invariants.json at a lower weight (split 2026-12-23).",
+  "weight": 12.0
+}

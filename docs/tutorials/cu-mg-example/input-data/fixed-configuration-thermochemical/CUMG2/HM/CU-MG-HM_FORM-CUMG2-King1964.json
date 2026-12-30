@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 299},
+  "output": "HM_FORM",
+  "values": [[[-9539.5]]],
+  "weight": 1.2,
+  "reference": "King1964",
+  "bibtex": "King1964",
+  "comment": "Enthalpy of formation of Mg2Cu from tin-solution calorimetry, King and Kleppa (1964), p. 89: -2.28 kcal/g-atom (1 cal = 4.184 J). Reported uncertainty: '+-0.10 kcal/g-atom or less' (p. 89) = +-418 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 418 J/mol = 1.2."
+}

@@ -1,0 +1,14 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1416.0]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.6666666666666666]], ["LAVES_C36", ["NI"], [0.6666666666666666]]]
+  ],
+  "reference": "LieserWitte1952",
+  "bibtex": "Jacobs1998",
+  "primary_source": "LieserWitte1952",
+  "comment": "Invariant equilibria of Lieser and Witte 1952 as tabulated by Jacobs and Spencer (1998), Table 3 (temperatures in K and liquid compositions x(Ni) as given there): congruent melting of MgNi2 at 1416 K. The original was not available; solid-phase compositions are not given. Only the melting temperature of MgNi2 is given; the congruent point is encoded at the stoichiometric composition (Bagnoud and Feschotte 1978 place the maximum at about 33.4 at.% Mg). Weight 12 = 1000 J/mol / (8.39 J/mol/K x 10 K), with 10 K the standard deviation of the temperature (the source states no uncertainty) and 8.39 J/mol/K the sensitivity of the ZPF residual to the temperature at the fit.",
+  "weight": 12.0
+}

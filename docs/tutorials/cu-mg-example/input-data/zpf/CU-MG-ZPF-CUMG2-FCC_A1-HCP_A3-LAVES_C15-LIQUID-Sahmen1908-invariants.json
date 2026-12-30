@@ -1,0 +1,17 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "FCC_A1", "HCP_A3", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1003.15, 828.15, 758.15, 1070.15, 843.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.215]], ["FCC_A1", ["MG"], [null]], ["LAVES_C15", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.56]], ["LAVES_C15", ["MG"], [null]], ["CUMG2", ["MG"], [0.6666666666666666]]],
+    [["LIQUID", ["MG"], [0.85]], ["CUMG2", ["MG"], [0.6666666666666666]], ["HCP_A3", ["MG"], [null]]],
+    [["LIQUID", ["MG"], [0.3333333333333333]], ["LAVES_C15", ["MG"], [0.3333333333333333]]],
+    [["LIQUID", ["MG"], [0.6666666666666666]], ["CUMG2", ["MG"], [0.6666666666666666]]]
+  ],
+  "weight": 9.9,
+  "reference": "Sahmen1908",
+  "bibtex": "Sahmen1908",
+  "comment": "Invariant points stated by Sahmen (1908), pp. 29-30 and summary p. 33: eutectic B (L -> Cu + Cu2Mg) 'at about 21.5 at.% Mg and 730 C'; eutectic D (L -> Cu2Mg + CuMg2) 'between 55 and 57 at.% Mg and at 555 C' (0.56 used); eutectic F (L -> CuMg2 + Mg) 'at about 85 at.% Mg and 485 C'; congruent melting of Cu2Mg at 797 C and of CuMg2 at 570 C. Sahmen derived the formulas Cu2Mg and CuMg2 from the vanishing of the eutectic arrest at 33.3 and 66.7 at.% Mg, so the congruent points are encoded at the stoichiometric compositions, and CuMg2 (CUMG2) is given its stoichiometric composition in the eutectics. The compositions of Cu2Mg (LAVES_C15), (Cu) and (Mg) at the eutectics are not given. Individual eutectic arrests in Table 7: 726-730 C (B), 547-557 C (D), 478-486 C (F)."
+}

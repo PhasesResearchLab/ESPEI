@@ -1,0 +1,11 @@
+{
+  "components": ["MG", "NI", "VA"],
+  "phases": ["LIQUID"],
+  "reference_state": {"phases": ["LIQUID"], "conditions": {"P": 101325, "T": 1059, "X_MG": 1.0}},
+  "conditions": {"P": 101325, "T": 1059, "X_NI": [0.1847]},
+  "output": "ACR_MG",
+  "values": [[[0.7445]]],
+  "reference": "Micke1996",
+  "bibtex": "Micke1996",
+  "comment": "Micke and Ipser (1996), Table 1 (p. 9), run 2, sample 1: 81.53 at.% Mg, sample temperature 1059 K, ln a(Mg) = -0.295 relative to pure liquid Mg at the sample temperature (isopiestic method), transcribed from the table; activity = exp(ln a). One dataset per sample, because each sample has its own temperature. The partial enthalpies and the activities converted to 1073 K in the table are not used: the authors weighted the runs to agree with the calorimetry of Feufel and Sommer and extrapolated below 70 at.% Mg. Stated uncertainties: composition 0.2 at.%, temperature 2 K; none for the activity."
+}

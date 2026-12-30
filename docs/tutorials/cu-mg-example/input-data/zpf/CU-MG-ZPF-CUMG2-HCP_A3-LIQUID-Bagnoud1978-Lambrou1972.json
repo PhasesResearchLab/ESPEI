@@ -1,0 +1,14 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "HCP_A3", "LIQUID"],
+  "conditions": {"P": 101325, "T": [761.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [null]], ["CUMG2", ["MG"], [0.6666666666666666]], ["HCP_A3", ["MG"], [null]]]
+  ],
+  "reference": "Lambrou1972",
+  "bibtex": "Bagnoud1978",
+  "primary_source": "Lambrou1972",
+  "comment": "Eutectic L -> Mg2Cu + (Mg) at 488 +- 2 C, determined in the complementary study of Lambrou (EPFL diploma work, 1972, ref. 17) and reported by Bagnoud and Feschotte (1978), p. 117. Only the temperature is given; Mg2Cu (CUMG2) is encoded at its stoichiometric composition (stoichiometric according to Bagnoud and Feschotte), the liquid and (Mg) compositions are unknown. Weight 10 = 1000 J/mol / (10 J/mol/K x 10 K), with 10 K the larger of the stated uncertainty (2 C) and 10 K and 10 J/mol/K the typical sensitivity of the ZPF residual to the temperature of the other invariants, because Mg2Cu (CUMG2), the only phase of known composition, has no internal degrees of freedom, so the target hyperplane is undetermined and the driving forces of this row are zero.",
+  "weight": 10.0
+}

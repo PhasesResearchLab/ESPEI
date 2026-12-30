@@ -1,0 +1,16 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["FCC_A1", "HCP_A3", "LAVES_C36", "LIQUID", "MG2NI"],
+  "conditions": {"P": 101325, "T": [785.0, 1041.0, 1355.0]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.176]], ["HCP_A3", ["NI"], [null]], ["MG2NI", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.26]], ["MG2NI", ["NI"], [null]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.772]], ["LAVES_C36", ["NI"], [null]], ["FCC_A1", ["NI"], [null]]]
+  ],
+  "reference": "Voss1908",
+  "bibtex": "Jacobs1998",
+  "primary_source": "Voss1908",
+  "weight": 0.0001,
+  "comment": "Invariant equilibria of Vos (Voss) 1908 as tabulated by Jacobs and Spencer (1998), Table 3 (temperatures in K and liquid compositions x(Ni) as given there): L -> (Mg) + Mg2Ni at 785 K, x(Ni,L)=0.176; L + MgNi2 -> Mg2Ni at 1041 K, x(Ni,L)=0.26; L -> MgNi2 + (Ni) at 1355 K, x(Ni,L)=0.772. The original was not available; solid-phase compositions are not given. Jacobs and Spencer, following Nayeb-Hashemi and Clark, regard the data of Vos as unreliable (impure Ni, inhomogeneous alloys) and did not use them in their optimization. Weight 1e-4 (2026-12-23), as the other data of Vos that Jacobs and Spencer rejected."
+}

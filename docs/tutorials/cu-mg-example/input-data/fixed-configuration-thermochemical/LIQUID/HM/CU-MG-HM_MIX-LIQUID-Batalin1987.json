@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["LIQUID"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1], "sublattice_occupancies": [[[0.9, 0.1]], [[0.8, 0.2]], [[0.7, 0.3]], [[0.6, 0.4]], [[0.5, 0.5]], [[0.4, 0.6]], [[0.3, 0.7]], [[0.2, 0.8]], [[0.1, 0.9]]], "sublattice_configurations": [[["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]], [["CU", "MG"]]]},
+  "conditions": {"P": 101325, "T": 1100},
+  "output": "HM_MIX",
+  "values": [[[-3700, -5610, -6800, -7600, -7950, -7700, -6700, -5100, -2600]]],
+  "weight": [1.35, 0.891, 0.735, 0.658, 0.629, 0.464, 0.533, 0.7, 1.37],
+  "reference": "Batalin1987",
+  "bibtex": "Batalin1987",
+  "comment": "Integral enthalpy of mixing of liquid Cu-Mg alloys at 1100 K from Batalin, Sudavtsova and Mikhailovskaya (1987), table on p. 31 ('Thermodynamic properties of liquid Cu-Mg alloys at 1100 K'), which lists x(Mg), a(Mg), a(Cu), partial and integral Gibbs energies and entropies; Delta H = Delta G + T Delta S (rounded to 10 J/mol) at x(Mg) = 0.1-0.9. The enthalpies were measured by calorimetry (dissolution of Cu and Mg in the liquid). Reference states liquid Cu and liquid Mg; per mole of atoms. Supersedes an earlier version (B. Bocklund) with the same enthalpy values but with the composition axis reversed (the values were assigned to x(Cu) instead of x(Mg)). Reported uncertainty: error of Delta H not above 10 %, increasing to 14 % for Mg-rich alloys through Mg evaporation (p. 30); 10 % is used for x(Mg) <= 0.5 and 14 % above; encoded as one weight per value, weight = 500 J/mol (ESPEI's default standard deviation of HM data) / uncertainty of the value."
+}

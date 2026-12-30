@@ -4,21 +4,22 @@
 
 ### Improvements
 
-- Compute the Jacobians of residuals with `get_residuals(parameters, jacobian=True)` and the gradient of the likelihood with `get_likelihood_and_gradient` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
-- New `LeastSquaresOptimizer` fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors ([\@bocklund](https://github.com/bocklund))
-- New `espei.uncertainty` module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with `espei.plot.plot_boundary_uncertainty`), the sensitivity of the parameters to the data, and the expected information gain of new data ([\@bocklund](https://github.com/bocklund))
-- `espei.utils.latex_parameter` formats the parameter of a symbol in Calphad notation for plots ([\@bocklund](https://github.com/bocklund))
+- Compute the Jacobians of residuals with `get_residuals(parameters, jacobian=True)` and the gradient of the likelihood with `get_likelihood_and_gradient` ([\@cjkunselman18](https://github.com/cjkunselman18), [\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- New `LeastSquaresOptimizer` fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- New `espei.uncertainty` module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with `espei.plot.plot_boundary_uncertainty`), the sensitivity of the parameters to the data, and the expected information gain of new data ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- `espei.utils.latex_parameter` formats the parameter of a symbol in Calphad notation for plots ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- Documentation: New Mg-Ni tutorial with least squares and uncertainty propagation. The Cu-Mg tutorial samples the uncertainty with MCMC ([\@bocklund](https://github.com/bocklund) - [issue 326](https://github.com/phasesresearchlab/espei/issues/326))
 
 ### Bug fixes
 
-- The equilibrium of an activity dataset only uses the phases in the dataset ([\@bocklund](https://github.com/bocklund))
-- An equilibrium that does not converge from the starting grid is solved again from its composition sets, e.g. a line compound alone in a ZPF vertex ([\@bocklund](https://github.com/bocklund))
+- The equilibrium of an activity dataset only uses the phases in the dataset ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- An equilibrium that does not converge from the starting grid is solved again from its composition sets, e.g. a line compound alone in a ZPF vertex ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
 
 ### Breaking changes
 
-- Remove `SciPyOptimizer`. Use `LeastSquaresOptimizer` ([\@bocklund](https://github.com/bocklund))
-- The ZPF target hyperplane is the mean of the tangent planes of the phase of each vertex at the composition of the vertex, instead of the mean of global equilibria at the vertex compositions, so that the residuals have no kinks where a calculated phase boundary crosses a vertex. `__HYPERPLANE__` vertices still use global equilibria ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
-- `ResidualFunction.get_residuals` returns a `Residuals` named tuple with the fields `residuals`, `scales` (standard deviations), and `jacobian` (None unless `jacobian=True`). ZPF residuals previously returned dataset weights instead of standard deviations. The default `get_likelihood` is the normal log-likelihood of the residuals, which is -inf if any residual is not finite ([\@bocklund](https://github.com/bocklund) - [issue 268](https://github.com/phasesresearchlab/espei/issues/268))
+- Remove `SciPyOptimizer`. Use `LeastSquaresOptimizer` ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- The ZPF target hyperplane is the mean of the tangent planes of the phase of each vertex at the composition of the vertex, instead of the mean of global equilibria at the vertex compositions, so that the residuals have no kinks where a calculated phase boundary crosses a vertex. `__HYPERPLANE__` vertices still use global equilibria ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
+- `ResidualFunction.get_residuals` returns a `Residuals` named tuple with the fields `residuals`, `scales` (standard deviations), and `jacobian` (None unless `jacobian=True`). ZPF residuals previously returned dataset weights instead of standard deviations. The default `get_likelihood` is the normal log-likelihood of the residuals, which is -inf if any residual is not finite ([\@bocklund](https://github.com/bocklund) - [issue 325](https://github.com/phasesresearchlab/espei/issues/325))
 
 ## 0.10.1 (2026-12-26)
 

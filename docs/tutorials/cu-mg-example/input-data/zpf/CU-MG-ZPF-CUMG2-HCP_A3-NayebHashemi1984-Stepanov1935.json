@@ -1,0 +1,15 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "HCP_A3"],
+  "conditions": {"P": 101325, "T": [573.15, 673.15, 753.15]},
+  "output": "ZPF",
+  "values": [
+    [["HCP_A3", ["CU"], [0.0007599999999999999]], ["CUMG2", ["CU"], [null]]],
+    [["HCP_A3", ["CU"], [0.00114]], ["CUMG2", ["CU"], [null]]],
+    [["HCP_A3", ["CU"], [0.00211]], ["CUMG2", ["CU"], [null]]]
+  ],
+  "reference": "Stepanov1935",
+  "bibtex": "NayebHashemi1984",
+  "primary_source": "Stepanov1935",
+  "comment": "Solubility of Cu in (Mg) from the resistometric and hardness measurements of Stepanov and Kornilov (1935), as quoted by Nayeb-Hashemi and Clark (1984), text p. 38: 0.076 at.% Cu at 300 C, 0.114 at.% Cu at 400 C and 0.211 at.% Cu at 480 C (their Table 2 lists 0.77 at 300 C, an evident misprint of 0.077, and 0.115 at 400 C). The original (Izv. Inst. Fiz.-Khim. Analiza 7 (1935) 89-98, in Russian) was not available. Nayeb-Hashemi and Clark consider these values (and Hansen's) too high compared with the metallographic work of Jones (1931) and Jenkin (1927)."
+}

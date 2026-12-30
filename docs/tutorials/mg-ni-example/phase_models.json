@@ -1,0 +1,10 @@
+{
+  "components": ["MG", "NI", "VA"],
+  "phases": {
+    "LIQUID": {"sublattice_model": [["MG", "NI"]], "sublattice_site_ratios": [1]},
+    "FCC_A1": {"sublattice_model": [["MG", "NI"], ["VA"]], "sublattice_site_ratios": [1, 1]},
+    "HCP_A3": {"sublattice_model": [["MG"], ["VA"]], "sublattice_site_ratios": [1, 0.5]},
+    "LAVES_C36": {"sublattice_model": [["MG", "NI"], ["MG", "NI"]], "sublattice_site_ratios": [2, 1]},
+    "MG2NI": {"sublattice_model": [["MG"], ["NI"]], "sublattice_site_ratios": [2, 1]}
+  }
+}

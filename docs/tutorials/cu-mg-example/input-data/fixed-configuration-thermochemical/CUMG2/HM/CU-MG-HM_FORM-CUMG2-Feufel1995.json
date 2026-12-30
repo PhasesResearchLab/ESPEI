@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 299},
+  "output": "HM_FORM",
+  "values": [[[-9800]]],
+  "weight": 0.278,
+  "reference": "Feufel1995",
+  "bibtex": "Feufel1995",
+  "comment": "Enthalpy of formation of CuMg2 (Mg2Cu) from solution calorimetry in liquid Mg, Feufel and Sommer (1995), p. 43: -9.8 +- 1.8 kJ/mol (per mole of atoms). Reported uncertainty: +-1.8 kJ/mol (p. 43) = +-1.8e+03 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 1.8e+03 J/mol = 0.278."
+}

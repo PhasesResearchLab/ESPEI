@@ -1,0 +1,13 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["CUMG2"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-10633.3]]],
+  "weight": 0.459,
+  "reference": "Eremenko1968",
+  "bibtex": "NayebHashemi1984",
+  "primary_source": "Eremenko1968",
+  "comment": "Enthalpy of formation of Mg2Cu from the emf measurements of Eremenko, Lukashenko and Polotskaya (1968), as tabulated by Nayeb-Hashemi and Clark (1984), Table 7: Delta H = -31.9 kJ/mol and Delta S = -4.48 J/(mol K) per mole of formula unit (+-3.27 kJ/mol and +-4.14 J/(mol K)), divided by 3 to give values per mole of atoms. These are second-law values from the temperature dependence of the emf (Shilov et al. 1998 quote the same enthalpies for 740 K); taken as standard values at 298 K. The original (Russ. Metall. 1968, no. 1, 126-129) was not available. Reported uncertainty: +-3.27 kJ/mol of formula unit (Table 7) = +-1.09e+03 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 1.09e+03 J/mol = 0.459."
+}

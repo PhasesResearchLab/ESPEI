@@ -1,0 +1,16 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1166.3745892661555, 1140.3066812705365, 1052.9025191675792, 1077.4370208105147]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["NI"], [0.34490496679439364]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.33665560002684203]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.3067358644433298]], ["LAVES_C36", ["NI"], [null]]],
+    [["LIQUID", ["NI"], [0.3149886433300463]], ["LAVES_C36", ["NI"], [null]]]
+  ],
+  "bibtex": "Jacobs1998",
+  "primary_source": "Haughton1934",
+  "reference": "Haughton1934",
+  "comment": "Data digizied from Figure 1 in Jacobs1998critical"
+}

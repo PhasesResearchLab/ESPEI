@@ -1,0 +1,12 @@
+{
+  "components": ["MG", "NI"],
+  "phases": ["LAVES_C36"],
+  "solver": {"mode": "manual", "sublattice_site_ratios": [2, 1], "sublattice_configurations": [[["NI"], ["MG"]]]},
+  "conditions": {"P": 101325, "T": 298.15},
+  "output": "HM_FORM",
+  "values": [[[-18409.6]]],
+  "weight": 0.598,
+  "reference": "King1964",
+  "bibtex": "King1964",
+  "comment": "Standard enthalpy of formation of MgNi2 from tin-solution calorimetry, King and Kleppa (1964), p. 90 and Table 2: -4.4 kcal/g-atom (about +-0.2 kcal), converted with 1 cal = 4.184 J (per mole of atoms). Replaces the legacy dataset taken from Jacobs1998 Table 4, which had the Mg2Ni and MgNi2 values interchanged and given per mole of formula unit. Reported uncertainty: 'perhaps as much as +-0.2 kcal' (p. 90) = +-837 J/mol of atoms, encoded as weight = 500 J/mol (ESPEI's default standard deviation of HM data) / 837 J/mol = 0.598."
+}

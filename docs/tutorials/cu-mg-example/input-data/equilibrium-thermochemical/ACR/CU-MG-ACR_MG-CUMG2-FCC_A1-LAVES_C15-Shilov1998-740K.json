@@ -1,0 +1,12 @@
+{
+  "components": ["CU", "MG", "VA"],
+  "phases": ["CUMG2", "FCC_A1", "LAVES_C15"],
+  "reference_state": {"phases": ["HCP_A3"], "conditions": {"P": 101325, "T": 740, "X_MG": 1.0}},
+  "conditions": {"P": 101325, "T": 740, "X_MG": [0.2, 0.5]},
+  "output": "ACR_MG",
+  "values": [[[0.0065, 0.431]]],
+  "weight": 0.542,
+  "reference": "Shilov1998",
+  "bibtex": "Shilov1998",
+  "comment": "Activity of Mg in the two-phase regions (Cu) + MgCu2 (encoded at x(Mg) = 0.2) and MgCu2 + Mg2Cu (encoded at x(Mg) = 0.5) of solid Cu-Mg alloys at 740 K, relative to the Mg2Cu + (Mg) region (a(Mg) = 1, i.e. essentially pure hcp Mg), from Knudsen-effusion mass spectrometry, Shilov, Holappa and Stolyarova (1998), Table 1, 'Present study (complete vaporization)': a(Mg) = 0.0065 and 0.431. Any composition inside each two-phase field gives the same activity; ESPEI computes the equilibrium with all phases. The authors note that their multiple-cell results for the (Cu) + MgCu2 region were unreliable and that the (Cu) + MgCu2 activity has an uncertainty of about 15 % (1.5 % for MgCu2 + Mg2Cu). Their derived formation enthalpies (Table 2) differ considerably from calorimetric values (King and Kleppa 1964). Reported uncertainty: 15 % for a(Mg) in (Cu) + MgCu2 and 1.5 % in MgCu2 + Mg2Cu (single-cell measurements at 740 K, p. 1136); ESPEI allows one weight per activity dataset, so the larger is used: delta mu = RT x 0.15 = 923 J/mol, weight = 500 J/mol (ESPEI's standard deviation of chemical potentials from activity data) / 923 J/mol = 0.542."
+}

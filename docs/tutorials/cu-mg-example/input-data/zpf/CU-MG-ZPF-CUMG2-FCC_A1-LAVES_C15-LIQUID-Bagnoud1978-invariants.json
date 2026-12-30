@@ -1,0 +1,16 @@
+{
+  "components": ["CU", "MG"],
+  "phases": ["CUMG2", "FCC_A1", "LAVES_C15", "LIQUID"],
+  "conditions": {"P": 101325, "T": [1066.15, 841.15, 998.15, 825.15]},
+  "output": "ZPF",
+  "values": [
+    [["LIQUID", ["MG"], [0.334]], ["LAVES_C15", ["MG"], [0.334]]],
+    [["LIQUID", ["MG"], [0.6666666666666666]], ["CUMG2", ["MG"], [0.6666666666666666]]],
+    [["LIQUID", ["MG"], [null]], ["FCC_A1", ["MG"], [null]], ["LAVES_C15", ["MG"], [0.31]]],
+    [["LIQUID", ["MG"], [null]], ["LAVES_C15", ["MG"], [0.353]], ["CUMG2", ["MG"], [0.6666666666666666]]]
+  ],
+  "reference": "Bagnoud1978",
+  "bibtex": "Bagnoud1978",
+  "comment": "Invariant equilibria of Bagnoud and Feschotte (1978), p. 117 (thermal analysis on heating at about 10 C/min): melting of MgCu2 at 793 +- 4 C, of Mg2Cu at 568 +- 2 C, eutectic Cu-MgCu2 at 725 +- 3 C, eutectic MgCu2-Mg2Cu at 552 +- 2 C. MgCu2 (LAVES_C15) compositions read from Fig. 3 (right, microprobe): the congruent maximum lies at about 33.4 at.% Mg (apex of the MgCu2 domain, used for both liquid and C15), the Cu-rich limit at 725 C at about 31.0 at.% Mg and the Mg-rich limit at 552 C at about 35.3 at.% Mg (curve b of the left panel ends at about 35.6 at.% Mg; Nayeb-Hashemi and Clark 1984 read 64.7-69 at.% Cu for the same limits). Figure readings are uncertain by about 0.2 at.%; the figure is partly schematic (the 552 C line is drawn about 13 K low on its temperature axis). Mg2Cu is stoichiometric according to the authors (no change of the X-ray pattern on either side of the ideal composition). The eutectic liquid compositions are not reported. The Mg2Cu-Mg eutectic (488 +- 2 C) is from Lambrou (1972) and is in a separate dataset. The (Cu) limit of 7 at.% Mg reported by the authors at 717 C is in the Bagnoud1978 MgCu2-boundary dataset. Weight 18 = 1000 J/mol / (5.54 J/mol/K x 10 K), with 10 K the larger of the stated uncertainty (2-4 C) and 10 K and 5.54 J/mol/K the sensitivity of the ZPF residual to the temperature at the fit.",
+  "weight": 18.0
+}
