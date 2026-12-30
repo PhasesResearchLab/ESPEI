@@ -49,9 +49,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-b54bc88b44f8c20da473aad9a286dde8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-f49087b9d459641d6b3a473c03b7cac6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-b54bc88b44f8c20da473aad9a286dde8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-88f8c6eaba71b1d0045981cf4c599ce8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-6aca67f78cdf0fc0f2c98e1bef339da1.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-88f8c6eaba71b1d0045981cf4c599ce8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -275,7 +275,7 @@ ul.task-list li input[type="checkbox"] {
       <img src="../_static/ESPEI-logo-withtext-dark.svg" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
       </a>
     <div class="sidebar-title mb-0 py-0">
-      <a href="../">ESPEI v0.10.2.dev1+g7be2fb63e</a> 
+      <a href="../">ESPEI v0.10.2.dev2+gf0848f5d4</a> 
         <div class="sidebar-tools-main">
   <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
 </div>
@@ -317,8 +317,14 @@ ul.task-list li input[type="checkbox"] {
       <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../tutorials/mg-ni-example/mg-ni-example.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Mg-Ni (Least Squares)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../tutorials/cu-mg-example/cu-mg-example.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Cu-Mg Example</span></a>
+ <span class="menu-text">Cu-Mg (MCMC)</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -373,14 +379,14 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../how-to/recipes/mcmc-parameter-traces/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MCMC Parameter Trace Plots</span></a>
+  <a href="../how-to/recipes/mcmc-corner-plots/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MCMC Corner Plots</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../how-to/recipes/mcmc-corner-plots/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MCMC Corner Plots</span></a>
+  <a href="../how-to/recipes/mcmc-parameter-traces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MCMC Parameter Trace Plots</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -990,25 +996,26 @@ ul.task-list li input[type="checkbox"] {
 <section id="improvements" class="level3">
 <h3 class="anchored" data-anchor-id="improvements">Improvements</h3>
 <ul>
-<li>Compute the Jacobians of residuals with <code>get_residuals(parameters, jacobian=True)</code> and the gradient of the likelihood with <code>get_likelihood_and_gradient</code> (<a href="https://github.com/cjkunselman18">@cjkunselman18</a>, <a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/268">issue 268</a>)</li>
-<li>New <code>LeastSquaresOptimizer</code> fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors (<a href="https://github.com/bocklund">@bocklund</a>)</li>
-<li>New <code>espei.uncertainty</code> module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with <code>espei.plot.plot_boundary_uncertainty</code>), the sensitivity of the parameters to the data, and the expected information gain of new data (<a href="https://github.com/bocklund">@bocklund</a>)</li>
-<li><code>espei.utils.latex_parameter</code> formats the parameter of a symbol in Calphad notation for plots (<a href="https://github.com/bocklund">@bocklund</a>)</li>
+<li>Compute the Jacobians of residuals with <code>get_residuals(parameters, jacobian=True)</code> and the gradient of the likelihood with <code>get_likelihood_and_gradient</code> (<a href="https://github.com/cjkunselman18">@cjkunselman18</a>, <a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li>New <code>LeastSquaresOptimizer</code> fits parameters by nonlinear least squares with the Jacobians of the residuals and normal priors (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li>New <code>espei.uncertainty</code> module: the Laplace covariance of the parameters from the residual Jacobian, its propagation to properties and to the phase boundaries of PyCalphad maps (with <code>espei.plot.plot_boundary_uncertainty</code>), the sensitivity of the parameters to the data, and the expected information gain of new data (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li><code>espei.utils.latex_parameter</code> formats the parameter of a symbol in Calphad notation for plots (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li>Documentation: New Mg-Ni tutorial with least squares and uncertainty propagation. The Cu-Mg tutorial samples the uncertainty with MCMC (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/326">issue 326</a>)</li>
 </ul>
 </section>
 <section id="bug-fixes" class="level3">
 <h3 class="anchored" data-anchor-id="bug-fixes">Bug fixes</h3>
 <ul>
-<li>The equilibrium of an activity dataset only uses the phases in the dataset (<a href="https://github.com/bocklund">@bocklund</a>)</li>
-<li>An equilibrium that does not converge from the starting grid is solved again from its composition sets, e.g.&nbsp;a line compound alone in a ZPF vertex (<a href="https://github.com/bocklund">@bocklund</a>)</li>
+<li>The equilibrium of an activity dataset only uses the phases in the dataset (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li>An equilibrium that does not converge from the starting grid is solved again from its composition sets, e.g.&nbsp;a line compound alone in a ZPF vertex (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
 </ul>
 </section>
 <section id="breaking-changes" class="level3">
 <h3 class="anchored" data-anchor-id="breaking-changes">Breaking changes</h3>
 <ul>
-<li>Remove <code>SciPyOptimizer</code>. Use <code>LeastSquaresOptimizer</code> (<a href="https://github.com/bocklund">@bocklund</a>)</li>
-<li>The ZPF target hyperplane is the mean of the tangent planes of the phase of each vertex at the composition of the vertex, instead of the mean of global equilibria at the vertex compositions, so that the residuals have no kinks where a calculated phase boundary crosses a vertex. <code>__HYPERPLANE__</code> vertices still use global equilibria (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/268">issue 268</a>)</li>
-<li><code>ResidualFunction.get_residuals</code> returns a <code>Residuals</code> named tuple with the fields <code>residuals</code>, <code>scales</code> (standard deviations), and <code>jacobian</code> (None unless <code>jacobian=True</code>). ZPF residuals previously returned dataset weights instead of standard deviations. The default <code>get_likelihood</code> is the normal log-likelihood of the residuals, which is -inf if any residual is not finite (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/268">issue 268</a>)</li>
+<li>Remove <code>SciPyOptimizer</code>. Use <code>LeastSquaresOptimizer</code> (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li>The ZPF target hyperplane is the mean of the tangent planes of the phase of each vertex at the composition of the vertex, instead of the mean of global equilibria at the vertex compositions, so that the residuals have no kinks where a calculated phase boundary crosses a vertex. <code>__HYPERPLANE__</code> vertices still use global equilibria (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
+<li><code>ResidualFunction.get_residuals</code> returns a <code>Residuals</code> named tuple with the fields <code>residuals</code>, <code>scales</code> (standard deviations), and <code>jacobian</code> (None unless <code>jacobian=True</code>). ZPF residuals previously returned dataset weights instead of standard deviations. The default <code>get_likelihood</code> is the normal log-likelihood of the residuals, which is -inf if any residual is not finite (<a href="https://github.com/bocklund">@bocklund</a> - <a href="https://github.com/phasesresearchlab/espei/issues/325">issue 325</a>)</li>
 </ul>
 </section>
 </section>
