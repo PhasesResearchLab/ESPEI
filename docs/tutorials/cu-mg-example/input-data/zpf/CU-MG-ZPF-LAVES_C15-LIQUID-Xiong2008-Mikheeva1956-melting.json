@@ -4,6 +4,7 @@
   "conditions": {"P": 101325, "T": [1059.85]},
   "output": "ZPF",
   "values": [[["LIQUID", ["MG"], [0.3333333333333333]], ["LAVES_C15", ["MG"], [0.3333333333333333]]]],
+  "weight": 17.0,
   "reference": "Mikheeva1956",
   "bibtex": "Xiong2008",
   "primary_source": "Mikheeva1956",

@@ -65,7 +65,7 @@ ax.set(xlim=(0, 1), ylim=(500, 1500));
 ```
 
 With only the generated parameters the phase diagram is topologically reasonable.
-However, CuMg~2~ and the C15 phase melt well above the data and fcc dissolves almost no Mg, because parameter generation does not use the phase equilibria.
+However, CuMg~2~ melts about 90 K above the data, the C15 phase melts about 80 K below the data, and fcc dissolves almost no Mg, because parameter generation does not use the phase equilibria.
 
 ## Sample the posterior with MCMC
 
@@ -107,7 +107,7 @@ ax.plot(iterations, lnprob.T, linewidth=0.5)
 ax.set(xlabel='Iteration', ylabel='Log-probability');
 ```
 
-In the first few hundred iterations, the log-probabilities increase steeply as the chains move from the generated parameters to the parameters with high posterior probability, and a few chains need about 400 iterations to reach the others.
+In the first few hundred iterations, the log-probabilities increase steeply as the chains move from the generated parameters to the parameters with high posterior probability, and after about 700 iterations all the chains have reached the same range of log-probabilities.
 We discard the first 1000 iterations as burn-in and plot the rest:
 
 ```{python}
@@ -159,7 +159,7 @@ for row, i in enumerate(index):
 ```
 
 The two coefficients of the Gibbs energy of CuMg~2~ are strongly anticorrelated, because the data determine the Gibbs energy of CuMg~2~ at the temperatures of the phase equilibria better than the data determine either coefficient alone.
-Of the five parameters, the data determine the C15 interaction parameter least well, with a standard deviation of about half of the mean of the samples.
+Of the five parameters, the data determine the C15 interaction parameter and the *b* coefficient of CuMg~2~ least well, with standard deviations of about half of the means of the samples.
 For all five parameters, the normal distribution describes the samples well, which justifies describing the posterior by the mean and the covariance of the samples in the next section.
 
 ## Propagate the uncertainty
@@ -203,5 +203,5 @@ ax.set(xlim=(0, 1), ylim=(500, 1500))
 plot_boundary_uncertainty(boundaries, nodes, covariance, ax=ax);
 ```
 
-The bands are narrow along the liquidus, which many datasets constrain, and wider along the solubility of Mg in fcc and at the eutectic of the liquid with fcc and the C15 phase.
+The bands are narrow along the liquidus and at the invariant reactions, which many datasets constrain, and wider along the solubility of Mg in fcc.
 

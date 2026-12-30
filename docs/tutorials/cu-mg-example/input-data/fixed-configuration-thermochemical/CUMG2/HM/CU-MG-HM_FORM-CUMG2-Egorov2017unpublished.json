@@ -5,6 +5,7 @@
   "conditions": {"P": 101325, "T": 298.15},
   "output": "HM_FORM",
   "values": [[[-10700]]],
+  "weight": 0.125,
   "bibtex": "Egorov2017unpublished",
   "reference": "Egorov2017unpublished",
   "comment": "DFT compiled by Aleksei"

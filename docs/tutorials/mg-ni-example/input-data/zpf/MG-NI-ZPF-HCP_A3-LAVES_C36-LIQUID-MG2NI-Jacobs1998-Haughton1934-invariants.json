@@ -10,6 +10,6 @@
   "reference": "Haughton1934",
   "bibtex": "Jacobs1998",
   "primary_source": "Haughton1934",
-  "comment": "Invariant equilibria of Haughton and Payne 1934 as tabulated by Jacobs and Spencer (1998), Table 3 (temperatures in K and liquid compositions x(Ni) as given there): L -> (Mg) + Mg2Ni at 781 K, x(Ni,L)=0.113; L + MgNi2 -> Mg2Ni at 1033 K, x(Ni,L)=0.29. The original was not available; solid-phase compositions are not given. Weight 4: the invariants of Mg-Ni, which Jacobs and Spencer (1998), Table 3, reproduce within a few K and which carry less weight in the ZPF residual than the liquidus data.",
-  "weight": 4.0
+  "comment": "Invariant equilibria of Haughton and Payne 1934 as tabulated by Jacobs and Spencer (1998), Table 3 (temperatures in K and liquid compositions x(Ni) as given there): L -> (Mg) + Mg2Ni at 781 K, x(Ni,L)=0.113; L + MgNi2 -> Mg2Ni at 1033 K, x(Ni,L)=0.29. The original was not available; solid-phase compositions are not given. Weight 10 = 1000 J/mol / (9.79 J/mol/K x 10 K), with 10 K the standard deviation of the temperature (the source states no uncertainty) and 9.79 J/mol/K the sensitivity of the ZPF residual to the temperature at the fit.",
+  "weight": 10.0
 }

@@ -76,7 +76,7 @@ ax.set(xlim=(0, 1), ylim=(300, 2000));
 ```
 
 With the generated parameters, the phase diagram already has the phases and the invariant reactions of Mg-Ni, because the thermochemical data fix the relative stability of the phases.
-However, the peritectic formation of Mg~2~Ni and the congruent melting of MgNi~2~ lie well below the data, because parameter generation does not use the phase equilibria.
+However, the peritectic formation of Mg~2~Ni lies about 240 K below the data, and the Mg-rich eutectic lies about 50 K below the data, because parameter generation does not use the phase equilibria.
 
 ## Fit the parameters
 
@@ -114,7 +114,7 @@ dataplot(comps, phases, conds, datasets, ax=ax)
 ax.set(xlim=(0, 1), ylim=(300, 2000));
 ```
 
-Now the peritectic formation of Mg~2~Ni and the congruent melting of MgNi~2~ are much closer to the data, and the liquidus follows the data on both sides of the Mg-rich eutectic.
+Now the peritectic formation of Mg~2~Ni and the Mg-rich eutectic are within about 10 K of the data, and the liquidus follows the data on both sides of the Mg-rich eutectic.
 
 ## Quantify and propagate the uncertainty
 
@@ -146,8 +146,8 @@ ax.set(xscale='log', xlabel='Standard deviation / |value|');
 ```
 
 Several calorimetric and vapor pressure studies measured the enthalpies of formation of MgNi~2~ and Mg~2~Ni, so that the parameters of the formation energies of both compounds are known to within a few percent.
-In contrast, the standard deviations of both coefficients of the L1 parameter of the liquid are larger than their values, which means that the data do not determine the asymmetry of the liquid well.
-A parameter like this one is a candidate to remove from the model, or to determine with new data.
+In contrast, the standard deviations of both coefficients of the L1 parameter of the liquid are about half of their values, which means that the data determine the asymmetry of the liquid less well than the other parameters of the liquid.
+A parameter like this one is a candidate to determine with new data.
 
 Every quantity that we calculate from the parameters inherits their uncertainty.
 To first order, the uncertainty of a calculated quantity follows from the covariance of the parameters and the derivatives of the quantity with respect to the parameters [@todo_uq_paper].
@@ -215,8 +215,8 @@ fig.colorbar(image, label='log$_{10}$(scaled sensitivity)');
 ```
 
 Each column shows which datasets determine one parameter, and each row shows which parameters one dataset determines.
-For example, the parameters of the liquid are determined mostly by the activities of Micke and Ipser and by the liquidus data, and less by the enthalpies of mixing, which cover only the Mg-rich liquid.
-In the columns of the compounds, the enthalpies and entropies of formation determine the formation energies, while the phase equilibria determine the temperature dependence of the formation energy of MgNi~2~.
+For example, the parameters of the liquid are determined mostly by the congruent melting of MgNi~2~ and by the liquidus data, and less by the activities of Micke and Ipser and by the enthalpies of mixing, which cover only the Mg-rich liquid.
+In the columns of the compounds, the phase equilibria determine the Gibbs energies of MgNi~2~ and Mg~2~Ni more than the enthalpies and entropies of formation do, and of the thermochemical data, the calorimetric enthalpies of King and Kleppa have the largest effect.
 The solubility of Merica and Waltenberg determines the interaction parameter of the fcc phase, and the estimate of the enthalpy of mixing has almost no effect on this parameter.
 
 ## Design an experiment

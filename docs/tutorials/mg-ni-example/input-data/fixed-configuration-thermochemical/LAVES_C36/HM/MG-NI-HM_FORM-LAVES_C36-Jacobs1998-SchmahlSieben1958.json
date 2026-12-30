@@ -5,6 +5,7 @@
   "conditions": {"P": 101325, "T": 298.15},
   "output": "HM_FORM",
   "values": [[[-25956.7]]],
+  "weight": 0.239,
   "reference": "SchmahlSieben1958",
   "bibtex": "Jacobs1998",
   "primary_source": "SchmahlSieben1958",
