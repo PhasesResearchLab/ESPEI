@@ -33,7 +33,7 @@ def test_lnprob_calculates_multi_phase_probability_for_success(datasets_db):
 
     assert np.isreal(res)
     assert not np.isinf(res)
-    assert np.isclose(res, -31.30863054754, rtol=1e-6)
+    assert np.isclose(res, -31.3387872523, rtol=1e-6)
 
     # The purpose of this part is to test that the driving forces (and probability)
     # are different than the case of VV0001 = 10.
@@ -80,7 +80,7 @@ def test_optimizer_computes_probability_with_activity_data(datasets_db):
     # we use VV0000 and the current value in the database
     ctx = setup_context(dbf, datasets_db, symbols_to_fit=["VV0000"])
     error = opt.predict(np.array([-32429.6]), **ctx)
-    assert np.isclose(error, -257.41020886970756, rtol=1e-6)
+    assert np.isclose(error, -157.01093355288276, rtol=1e-6)
 
 
 def _eq_LinAlgError(*args, **kwargs):
@@ -198,7 +198,7 @@ def test_lnprob_calculates_associate_tdb(datasets_db):
 
     assert np.isreal(res)
     assert not np.isinf(res)
-    assert np.isclose(res, -31.30863054754, rtol=1e-6)
+    assert np.isclose(res, -31.3387872523, rtol=1e-6)
 
     # The purpose of this part is to test that the driving forces (and probability)
     # are different than the case of VV0001 = 10.

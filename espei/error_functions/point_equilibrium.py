@@ -50,7 +50,13 @@ class PointEquilibrium:
 
     def solve(self) -> Equilibrium:
         """Return the equilibrium at the parameters of the phase records, without composition sets and with NaN chemical potentials if it did not converge."""
-        equilibrium = global_equilibrium([], self.problem, self.grid.at(self.problem.fixed_statevar_values))
+        grid = self.grid.at(self.problem.fixed_statevar_values)
+        equilibrium = global_equilibrium([], self.problem, grid)
+        if not equilibrium.converged and equilibrium.composition_sets:
+            # TODO: a phase alone whose compositions are on a line, e.g. Mg2Ni (Mg)2(Cu,Ni)1, can start from the grid at
+            # chemical potentials of about 1e12 J/mol along the direction that it leaves undetermined, and rounding then
+            # fails the convergence test. A restart from the composition sets starts at their tangent plane.
+            equilibrium = global_equilibrium(equilibrium.composition_sets, self.problem, grid)
         if equilibrium.converged:
             return equilibrium
         return Equilibrium([], self.problem, np.full_like(equilibrium.chemical_potentials, np.nan), False)

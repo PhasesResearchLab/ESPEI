@@ -100,15 +100,37 @@ quartodoc:
     desc: Fitting steps for custom model parameter generation
     contents:
       - name: parameter_selection.fitting_steps
+  - title: espei.uncertainty
+    desc: Uncertainty of parameters
+    contents:
+      - name: uncertainty.residual_jacobian
+      - name: uncertainty.laplace_covariance
+      - name: uncertainty.propagate
+      - name: uncertainty.standard_deviation
+      - name: uncertainty.dataset_residuals
+      - name: uncertainty.scaled_sensitivity
+      - name: uncertainty.expected_information_gain
+      - name: uncertainty.phase_boundaries
+      - name: uncertainty.PhaseBoundary
+      - name: uncertainty.phase_nodes
+      - name: uncertainty.PhaseNode
+  - title: espei.optimizers
+    contents:
+      - name: optimizers.opt_least_squares.LeastSquaresOptimizer
+  - title: espei.priors
+    contents:
+      - name: priors.normal_priors
   - title: espei.utils
     contents:
       - name: utils.database_symbols_to_fit
+      - name: utils.latex_parameter
       - name: utils.optimal_parameters
   - title: espei.plot
     contents:
       - name: plot.dataplot
       - name: plot.plot_interaction
       - name: plot.plot_endmember
+      - name: plot.plot_boundary_uncertainty
 
 format:
   html:

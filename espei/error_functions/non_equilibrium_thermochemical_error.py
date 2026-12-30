@@ -7,7 +7,6 @@ from collections import OrderedDict
 from typing import Any, Dict, List, NewType, Optional, Tuple, Union
 
 import symengine
-from scipy.stats import norm
 import numpy as np
 import numpy.typing as npt
 from symengine import Symbol
@@ -17,14 +16,15 @@ from pycalphad import Database, Model, variables as v
 from pycalphad.core.utils import unpack_species, filter_phases
 
 
+from espei import _parameter_sensitivities as sensitivities
 from espei.datasets import Dataset
 from espei.core_utils import ravel_conditions, get_prop_data, select_configurations
 from espei.parameter_selection.redlich_kister import calc_interaction_product
 from espei.phase_models import PhaseModelSpecification
 from espei.reference_states import _set_referenced_property
 from espei.typing import SymbolName
-from espei.utils import database_symbols_to_fit, PickleableTinyDB
-from .residual_base import ResidualFunction, residual_function_registry
+from espei.utils import database_symbols_to_fit, PickleableTinyDB, update_phase_record_parameters
+from .residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 
 _log = logging.getLogger(__name__)
 
@@ -281,14 +281,19 @@ def get_thermochemical_data(dbf, comps, phases, datasets, model=None, weight_dic
     return all_data_dicts
 
 
-def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfigurationCalculationData, parameters):
-    """Property at the fixed configuration of each sample minus the data"""
+def compute_fixed_configuration_property_differences(dbf, calc_data: FixedConfigurationCalculationData, parameters, jacobian=False) -> Residuals:
+    """Property at the fixed configuration of each sample minus the data, their standard deviations and, with ``jacobian``, their Jacobian in the order of ``parameters``"""
     phase_record_factory = calc_data['phase_record_factory']
-    phase_record_factory.update_parameters(parameters)
+    update_phase_record_parameters(phase_record_factory, np.array([parameters[name] for name in sorted(parameters)]))
     phase_record = phase_record_factory[calc_data['phase_name']]
     values = np.zeros(len(calc_data['dof']))
     phase_record.prop_2d(values, calc_data['dof'], calc_data['output'].encode('utf-8'))
-    return values - calc_data['calculate_dict']['values']
+    differences = values - calc_data['calculate_dict']['values']
+    _log.debug("%s(%s) - data: %s, differences: %s, references: %s", calc_data['prop'], calc_data['phase_name'], calc_data['calculate_dict']['values'], differences, calc_data['calculate_dict']['references'])
+    scales = np.broadcast_to(np.asarray(calc_data['weights'], dtype=np.float64), differences.shape)
+    names = [str(name) for name in parameters]
+    gradients = [sensitivities.property_partials(phase_record, sample_dof, calc_data['output'], names) for sample_dof in calc_data['dof']] if jacobian else []
+    return Residuals(differences, scales, np.reshape(gradients, (differences.size, len(names))) if jacobian else None)
 
 
 def calculate_non_equilibrium_thermochemical_probability(thermochemical_data: List[FixedConfigurationCalculationData], dbf, parameters=None):
@@ -310,18 +315,8 @@ def calculate_non_equilibrium_thermochemical_probability(thermochemical_data: Li
     """
     if parameters is None:
         parameters = {}
-
-    prob_error = 0.0
-    for data in thermochemical_data:
-        phase_name = data['phase_name']
-        sample_values = data['calculate_dict']['values']
-        differences = compute_fixed_configuration_property_differences(dbf, data, parameters)
-        differences = np.array(differences)
-        probabilities = norm.logpdf(differences, loc=0, scale=data['weights'])
-        prob_sum = np.sum(probabilities)
-        _log.debug("%s(%s) - probability sum: %0.2f, data: %s, differences: %s, probabilities: %s, references: %s", data['prop'], phase_name, prob_sum, sample_values, differences, probabilities, data['calculate_dict']['references'])
-        prob_error += prob_sum
-    return prob_error
+    residuals = [compute_fixed_configuration_property_differences(dbf, data, parameters) for data in thermochemical_data]
+    return gaussian_log_likelihood(concatenate_residuals(residuals, len(parameters), jacobian=False))
 
 
 class FixedConfigurationPropertyResidual(ResidualFunction):
@@ -353,24 +348,10 @@ class FixedConfigurationPropertyResidual(ResidualFunction):
         self._symbols_to_fit = symbols_to_fit
         self.dbf = database
 
-    def get_residuals(self, parameters: npt.ArrayLike) -> Tuple[List[float], List[float]]:
-        residuals = []
-        weights = []
-        for data in self.thermochemical_data:
-            dataset_residuals = compute_fixed_configuration_property_differences(self.dbf, data, dict(zip(self._symbols_to_fit, parameters)))
-            residuals.extend(dataset_residuals)
-            dataset_weights = np.asarray(data["weights"], dtype=float).flatten().tolist()
-            if len(dataset_weights) != len(dataset_residuals):
-                # we need to broadcast the residuals. For now, assume the weights are a scalar, since that's all that's supported
-                assert len(dataset_weights) == 1
-                dataset_weights = [float(dataset_weights[0]) for _ in range(len(dataset_residuals))]
-            weights.extend(dataset_weights)
-        return residuals, weights
-
-    def get_likelihood(self, parameters) -> float:
-        parameters = {param_name: param for param_name, param in zip(self._symbols_to_fit, parameters.tolist())}
-        likelihood = calculate_non_equilibrium_thermochemical_probability(self.thermochemical_data, self.dbf, parameters)
-        return likelihood
+    def get_residuals(self, parameters: npt.ArrayLike, jacobian: bool = False) -> Residuals:
+        parameters = dict(zip(self._symbols_to_fit, np.asarray(parameters).tolist()))
+        residuals = [compute_fixed_configuration_property_differences(self.dbf, data, parameters, jacobian=jacobian) for data in self.thermochemical_data]
+        return concatenate_residuals(residuals, len(parameters), jacobian)
 
 
 residual_function_registry.register(FixedConfigurationPropertyResidual)

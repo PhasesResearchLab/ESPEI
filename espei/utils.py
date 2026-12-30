@@ -4,7 +4,7 @@ Utilities for ESPEI
 Classes and functions defined here should have some reuse potential.
 """
 
-from typing import Any, Dict, Type
+from typing import Any, Dict, Type, Union
 import importlib
 import itertools
 import re
@@ -14,7 +14,7 @@ from collections import namedtuple
 
 import numpy as np
 import symengine
-from pycalphad import Model, variables as v
+from pycalphad import Database, Model, variables as v
 from symengine import Symbol
 from tinydb import TinyDB, where
 from tinydb.storages import MemoryStorage
@@ -271,6 +271,44 @@ def formatted_parameter(dbf, symbol, unique=True):
         return formatted_parameters[0]
     else:
         return formatted_parameters
+
+
+# Coefficients of the terms of a Calphad parameter, a + b*T + c*T*ln(T) + d*T**2 + e/T + f*T**3
+_COEFFICIENT_NAMES = {'1': 'a', 'T': 'b', 'T*log(T)': 'c', 'T**2': 'd', 'T**(-1)': 'e', 'T**3': 'f'}
+
+
+def latex_parameter(dbf: Database, symbol: Union[str, Symbol]) -> str:
+    r"""
+    The parameter that contains a symbol, in Calphad notation as matplotlib mathtext, e.g. a plot label.
+
+    If the parameter has more than one symbol to fit, e.g. a + b*T, the name of the coefficient of the symbol follows.
+
+    Parameters
+    ----------
+    dbf : pycalphad.Database
+    symbol : string or symengine.Symbol
+        Symbol in the Database to get the parameter for.
+
+    Returns
+    -------
+    str
+        For example ``'${}^{1}L^{\mathrm{LIQUID}}_{\mathrm{Mg,Ni}}$'``, or ``'$G^{\mathrm{MG2NI}}_{\mathrm{Mg:Ni}}$ $b$'``
+        for the coefficient of T.
+    """
+    param = formatted_parameter(dbf, symbol)
+    record = dbf._parameters.search(where('parameter').test(lambda x: param.symbol in x.free_symbols))[0]
+    constituents = ':'.join(','.join(sp.capitalize() for sp in subl.split(','))
+                            for subl in param.interaction.split(':') if subl != 'VA')
+    if param.parameter_type == 'G':
+        kind = 'G'
+    else:
+        name = 'L' if record['parameter_type'] == 'L' else rf"\mathrm{{{record['parameter_type']}}}"
+        kind = f"{{}}^{{{record['parameter_order']}}}{name}"
+    phase = param.phase_name.replace('_', r'\_')
+    label = rf'${kind}^{{\mathrm{{{phase}}}}}_{{\mathrm{{{constituents}}}}}$'
+    if len({str(s) for s in record['parameter'].free_symbols} & set(database_symbols_to_fit(dbf))) > 1:
+        label += f' ${_COEFFICIENT_NAMES.get(str(param.term), str(param.term))}$'
+    return label
 
 
 def build_sitefractions(phase_name, sublattice_configurations, sublattice_occupancies):

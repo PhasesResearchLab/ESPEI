@@ -3,8 +3,9 @@ Calculate driving_force due to ZPF tielines.
 
 The general approach is similar to the PanOptimizer rough search method.
 
-1. With all phases active, calculate the chemical potentials of the tieline
-   endpoints via ``equilibrium`` calls. Done in ``estimate_hyperplane``.
+1. Calculate the chemical potentials of each tieline endpoint of known composition
+   from the phase of that endpoint alone at its composition (its tangent plane).
+   Done in ``estimate_hyperplane``.
 2. Calculate the target chemical potentials, which are the average chemical
    potentials of all of the current chemical potentials at the tieline endpoints.
 3. Calculate the current chemical potentials of the desired single phases
@@ -32,14 +33,15 @@ from pycalphad.core.minimizer import local_equilibrium
 from pycalphad.core.problem import EquilibriumProblem
 from pycalphad.core.utils import filter_phases, instantiate_models, potential_sum, unpack_species
 from pycalphad.codegen.phase_record_factory import PhaseRecordFactory
-from scipy.stats import norm
+from pycalphad.property_framework.computed_property import parameter_sensitivities
 import tinydb
 
+from espei._parameter_sensitivities import chemical_potentials_are_determined, property_partials
 from espei.phase_models import PhaseModelSpecification
 from espei.typing import SymbolName
 from espei.utils import PickleableTinyDB, database_symbols_to_fit, update_phase_record_parameters
 from .point_equilibrium import PointEquilibrium, starting_grid
-from .residual_base import ResidualFunction, residual_function_registry
+from .residual_base import ResidualFunction, Residuals, concatenate_residuals, gaussian_log_likelihood, residual_function_registry
 
 _log = logging.getLogger(__name__)
 
@@ -193,36 +195,38 @@ def _build_region(phase_region: Sequence, potential_conds: Dict[v.StateVariable,
             vertices.append(build_vertex(phase_name, [phase_name], comp_conds))
     absent = _absent_elements(hyperplane_vertices + vertices, pure_elements, wks.phase_record_factory.models)
     if len(hyperplane_vertices) == 0:
-        # The global equilibria at the compositions of the vertices define the hyperplane
-        hyperplane_vertices = [build_vertex(HYPERPLANE, wks.phases, vtx.comp_conds) for vtx in vertices]
+        # The vertices define the hyperplane. pycalphad hides a disordered phase with its ordered phase, so a vertex of
+        # the disordered phase counts as a composition of the system.
+        hyperplane_vertices = [vtx if vtx.phase_name in wks.phases else build_vertex(HYPERPLANE, wks.phases, vtx.comp_conds)
+                               for vtx in vertices]
     problem = equilibrium_problem({**potential_conds, **{v.X(el): 0 for el in absent}}, wks.phase_record_factory)
     return PhaseRegion(hyperplane_vertices, vertices, potential_conds, problem)
 
 
-def chemical_potentials_are_determined(equilibrium: Equilibrium) -> bool:
-    """
-    Whether an equilibrium determines its chemical potentials, e.g. not two compounds with the same Mg content at that
-    content in a ternary, or a single compound.
-    """
-    sensitivities = equilibrium.sensitivities()
-    num_present = len(sensitivities.problem.present_element_indices)
-    return bool(np.all(np.isfinite(sensitivities.matrix)) and not np.any(sensitivities.undetermined[:num_present]))
-
-
-def estimate_hyperplane(phase_region: PhaseRegion, equilibria: Dict[RegionVertex, Equilibrium]) -> np.ndarray:
+def estimate_hyperplane(phase_region: PhaseRegion, equilibria: Dict[RegionVertex, Equilibrium], jacobian: bool = False
+                        ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """
     Calculate the chemical potentials for the target hyperplane, one vertex at a time
+
+    Returns the chemical potentials and, with ``jacobian``, their derivatives
+    with respect to the parameters, shape (elements, parameters).
 
     Notes
     -----
     This takes just *one* set of phase equilibria, a phase region, e.g. a dataset point of
     [['FCC_A1', ['CU'], [0.1]], ['LAVES_C15', ['CU'], [0.3]]]
-    and the equilibria of its hyperplane vertices of known composition, which
-    are the global equilibria of all the phases at the compositions of the
-    vertices. Then the average chemical potentials of each end point are taken
-    as the target hyperplane for the given equilibria. An equilibrium that does
-    not converge or does not determine its chemical potentials is not in the
-    average.
+    and the equilibria of its vertices of known composition. The equilibrium of
+    a vertex is of the phase of the vertex alone at its composition, which gives
+    the tangent plane of that phase. Then the average chemical potentials of
+    each end point are taken as the target hyperplane for the given equilibria.
+
+    The phase of the vertex alone, rather than a global equilibrium of all the
+    phases at the composition of the vertex, keeps the hyperplane a smooth function
+    of the parameters: a global equilibrium changes its set of stable phases where
+    the composition of a vertex crosses a calculated phase boundary, which puts
+    kinks in the residuals exactly where a good fit puts the data. A vertex given
+    as ``__HYPERPLANE__`` is a composition rather than a phase, and its chemical
+    potentials come from the global equilibrium there.
 
     The chemical potential of an element that is absent from the phase region
     (``_absent_elements``) is -inf, as in pycalphad, so the driving forces are those
@@ -233,20 +237,28 @@ def estimate_hyperplane(phase_region: PhaseRegion, equilibria: Dict[RegionVertex
                   and equilibria[vertex].converged and chemical_potentials_are_determined(equilibria[vertex])]
     if len(determined) == 0:
         _log.trace('No vertex determines the target hyperplane of the phase region %s', phase_region)
-        return np.full(phase_region.problem.num_elements, np.nan)
+        return np.full(phase_region.problem.num_elements, np.nan), None
     absent = np.isin(np.arange(phase_region.problem.num_elements), phase_region.problem.absent_element_indices)
     # An element absent from a vertex has the chemical potential -inf, which does not determine the chemical potential of
     # the element in the phase region, unless the element is absent from the phase region too
     chempots = np.array([equilibrium.chemical_potentials for equilibrium in determined])
     chempots[np.isneginf(chempots) & ~absent] = np.nan
-    return np.nanmean(chempots, axis=0)
+    target_hyperplane = np.nanmean(chempots, axis=0)
+    if not jacobian:
+        return target_hyperplane, None
+    counted = ~np.isnan(chempots)
+    gradients = np.array([parameter_sensitivities(equilibrium)[0] for equilibrium in determined])
+    with np.errstate(invalid='ignore'):
+        target_jacobian = np.where(counted[..., np.newaxis], gradients, 0).sum(axis=0) / counted.sum(axis=0)[:, np.newaxis]
+    target_jacobian[absent] = 0
+    return target_hyperplane, target_jacobian
 
 
-def largest_driving_force(grid: Grid, problem: EquilibriumProblem, chemical_potentials: np.ndarray) -> float:
+def largest_driving_force(grid: Grid, problem: EquilibriumProblem, chemical_potentials: np.ndarray) -> Tuple[float, CompositionSet]:
     """
-    The largest driving force of the phase of a grid to the hyperplane of the chemical potentials. The driving force is at
-    the minimum of G - mu.N that pycalphad refines from the configuration with the largest driving force. A configuration
-    that holds an absent element of the problem has no driving force.
+    The largest driving force of the phase of a grid to the hyperplane of the chemical potentials, and the composition set
+    of the phase there. The driving force is at the minimum of G - mu.N that pycalphad refines from the configuration with
+    the largest driving force. A configuration that holds an absent element of the problem has no driving force.
     """
     grid = grid.at(problem.fixed_statevar_values)
     (phase_name, phase_record), = grid.phase_records.items()
@@ -257,44 +269,77 @@ def largest_driving_force(grid: Grid, problem: EquilibriumProblem, chemical_pote
     best = points.start + np.argmax(np.where(holds_absent, -np.inf, driving_forces))
     compset = CompositionSet(phase_record)
     compset.update(grid.site_fractions[best, :phase_record.phase_dof], 1.0, grid.state_variables)
-    return refine(compset, problem, chemical_potentials)
+    return refine(compset, problem, chemical_potentials), compset
 
 
-def driving_force_to_hyperplane(target_hyperplane: np.ndarray, phase_region: PhaseRegion, vertex: RegionVertex,
-                                equilibrium: Optional[Equilibrium]) -> float:
+def driving_force_to_hyperplane(target_hyperplane: np.ndarray, target_jacobian: Optional[np.ndarray], phase_region: PhaseRegion,
+                                vertex: RegionVertex, equilibrium: Optional[Equilibrium]) -> Tuple[float, Optional[np.ndarray]]:
     """
     Calculate the driving force from the phase of a vertex to the target hyperplane.
 
-    The driving force is NaN if the phase has no equilibrium at the composition of the vertex.
+    Returns the driving force and, given the Jacobian of the target hyperplane, its gradient with respect to the
+    parameters. Both are NaN if the phase has no equilibrium at the composition of the vertex.
     """
+    # The driving force is x.MU - GM(phase), with the phase at its largest driving force or its constrained minimum.
+    # GM's derivatives at that configuration are those of GM itself, at the constrained minimum because it
+    # is GM's minimum (envelope theorem), and at the largest driving force because the maximum moves with the
+    # configuration it is at (Danskin's theorem).
     if vertex.has_missing_comp_cond:
-        # Without the phase composition, the driving force is the largest driving force of the phase.
         # Can happen if one of the composition conditions is unknown or if the phase is
         # stoichiometric and the user did not specify a valid phase composition.
-        return largest_driving_force(vertex.grid, phase_region.problem, target_hyperplane)
-    if not equilibrium.converged:
-        return np.nan
-    # One composition set, also where the phase alone has a miscibility gap
-    isolated_phase = local_equilibrium(equilibrium.composition_sets[:1], equilibrium.problem)
-    if not isolated_phase.converged:
-        return np.nan
-    compset, = isolated_phase.composition_sets
-    return float(potential_sum(target_hyperplane, vertex.composition) - compset.energy)
+        driving_force, compset = largest_driving_force(vertex.grid, phase_region.problem, target_hyperplane)
+        composition = np.asarray(compset.X)
+    else:
+        # One composition set, also where the phase alone has a miscibility gap
+        isolated_phase = local_equilibrium(equilibrium.composition_sets[:1], equilibrium.problem)
+        composition = vertex.composition
+        if isolated_phase.converged:
+            compset, = isolated_phase.composition_sets
+            driving_force = float(potential_sum(target_hyperplane, composition) - compset.energy)
+        else:
+            driving_force = np.nan
+    if target_jacobian is None:
+        return driving_force, None
+    if not np.isfinite(driving_force):
+        return driving_force, np.full(target_jacobian.shape[1], np.nan)
+    return driving_force, composition @ target_jacobian - property_partials(compset.phase_record, compset.dof, 'GM')
 
 
-def _region_driving_forces(phase_region: PhaseRegion) -> List[float]:
+def _region_driving_forces(phase_region: PhaseRegion, num_parameters: int, jacobian: bool) -> Tuple[List[float], List[Optional[np.ndarray]]]:
     """
-    Driving forces of the vertices of a phase region.
+    Driving forces of the vertices of a phase region and, with ``jacobian``, their gradients.
 
-    They are zero if the vertices do not determine the target hyperplane, and NaN for a vertex whose phase has no
-    equilibrium at the composition of the vertex.
+    They are NaN if the phase of a vertex of the target hyperplane has no equilibrium at the composition of the vertex, e.g.
+    a compound off its stoichiometry, and zero if the vertices do not determine the target hyperplane.
     """
-    vertices = phase_region.hyperplane_vertices + phase_region.vertices
+    vertices = dict.fromkeys(phase_region.hyperplane_vertices + phase_region.vertices)  # each vertex once
     equilibria = {vertex: vertex.equilibrium.solve() for vertex in vertices if not vertex.has_missing_comp_cond}
-    target_hyperplane = estimate_hyperplane(phase_region, equilibria)
+    if any(vertex in equilibria and vertex.phase_name != HYPERPLANE and not equilibria[vertex].converged for vertex in phase_region.hyperplane_vertices):
+        return [np.nan] * len(phase_region.vertices), [np.full(num_parameters, np.nan)] * len(phase_region.vertices)
+    target_hyperplane, target_jacobian = estimate_hyperplane(phase_region, equilibria, jacobian)
     if np.any(np.isnan(target_hyperplane)):
-        return [0.0] * len(phase_region.vertices)
-    return [driving_force_to_hyperplane(target_hyperplane, phase_region, vertex, equilibria.get(vertex)) for vertex in phase_region.vertices]
+        return [0.0] * len(phase_region.vertices), [np.zeros(num_parameters)] * len(phase_region.vertices)
+    driving_forces, gradients = zip(*(driving_force_to_hyperplane(target_hyperplane, target_jacobian, phase_region, vertex, equilibria.get(vertex))
+                                      for vertex in phase_region.vertices))
+    return list(driving_forces), list(gradients)
+
+
+def _driving_forces_by_dataset(zpf_data: Sequence[Dict[str, Any]], parameters: np.ndarray, short_circuit: bool, jacobian: bool
+                               ) -> List[Tuple[List[float], List[float], List[Optional[np.ndarray]]]]:
+    """Driving forces, weights and, with ``jacobian``, gradients of the vertices of each dataset."""
+    by_dataset = []
+    for data in zpf_data:
+        update_phase_record_parameters(data['phase_record_factory'], parameters)
+        data_driving_forces, data_gradients = [], []
+        for phase_region in data['phase_regions']:
+            driving_forces, gradients = _region_driving_forces(phase_region, np.size(parameters), jacobian)
+            _log.debug('Equilibria: (%s), driving forces: %s, reference: %s', phase_region, driving_forces, data['dataset_reference'])
+            if short_circuit and not np.all(np.isfinite(driving_forces)):
+                return [([np.inf], [np.inf], [np.full(np.size(parameters), np.nan)])]
+            data_driving_forces.extend(driving_forces)
+            data_gradients.extend(gradients)
+        by_dataset.append((data_driving_forces, [data['weight']] * len(data_driving_forces), data_gradients))
+    return by_dataset
 
 
 def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
@@ -329,20 +374,29 @@ def calculate_zpf_driving_forces(zpf_data: Sequence[Dict[str, Any]],
     """
     if parameters is None:
         parameters = np.array([])
-    driving_forces = []
-    weights = []
-    for data in zpf_data:
-        update_phase_record_parameters(data['phase_record_factory'], parameters)
-        data_driving_forces = []
-        for phase_region in data['phase_regions']:
-            region_driving_forces = _region_driving_forces(phase_region)
-            _log.debug('Equilibria: (%s), driving forces: %s, reference: %s', phase_region, region_driving_forces, data['dataset_reference'])
-            if short_circuit and np.any(np.isinf(region_driving_forces)):
-                return [[np.inf]], [[np.inf]]
-            data_driving_forces.extend(region_driving_forces)
-        driving_forces.append(data_driving_forces)
-        weights.append([data['weight']] * len(data_driving_forces))
-    return driving_forces, weights
+    by_dataset = _driving_forces_by_dataset(zpf_data, parameters, short_circuit, jacobian=False)
+    return [driving_forces for driving_forces, _, _ in by_dataset], [weights for _, weights, _ in by_dataset]
+
+
+def calculate_zpf_residuals(zpf_data: Sequence[Dict[str, Any]],
+                            parameters: ArrayLike = None,
+                            data_weight: float = 1.0,
+                            jacobian: bool = False) -> Residuals:
+    """
+    Driving forces of all the vertices, their standard deviations and, with ``jacobian``, their Jacobian.
+
+    Short circuits at the first infinite driving force. For detailed
+    documentation, see ``calculate_zpf_driving_forces``
+    """
+    if parameters is None:
+        parameters = np.array([])
+    num_params = np.size(parameters)
+    by_dataset = _driving_forces_by_dataset(zpf_data, parameters, short_circuit=True, jacobian=jacobian)
+    residuals = concatenate_residuals([Residuals(np.asarray(driving_forces, dtype=np.float64), 1000/data_weight/np.asarray(weights, dtype=np.float64),
+                                                 np.reshape(gradients, (len(driving_forces), num_params)) if jacobian else None)
+                                       for driving_forces, weights, gradients in by_dataset], num_params, jacobian)
+    _log.debug('Data weight: %s, driving forces: %s, standard deviations: %s', data_weight, residuals.residuals, residuals.scales)
+    return residuals
 
 
 def calculate_zpf_error(zpf_data: Sequence[Dict[str, Any]],
@@ -359,17 +413,7 @@ def calculate_zpf_error(zpf_data: Sequence[Dict[str, Any]],
         Log probability of ZPF driving forces
 
     """
-    if len(zpf_data) == 0:
-        return 0.0
-    driving_forces, weights = calculate_zpf_driving_forces(zpf_data, parameters, short_circuit=True)
-    # Driving forces and weights are 2D ragged arrays with the shape (len(zpf_data), len(zpf_data['values']))
-    driving_forces = np.concatenate(driving_forces).T
-    weights = np.concatenate(weights)
-    if np.any(np.logical_or(np.isinf(driving_forces), np.isnan(driving_forces))):
-        return -np.inf
-    log_probabilites = norm.logpdf(driving_forces, loc=0, scale=1000/data_weight/weights)
-    _log.debug('Data weight: %s, driving forces: %s, weights: %s, probabilities: %s', data_weight, driving_forces, weights, log_probabilites)
-    return np.sum(log_probabilites)
+    return gaussian_log_likelihood(calculate_zpf_residuals(zpf_data, parameters, data_weight))
 
 
 class ZPFResidual(ResidualFunction):
@@ -400,21 +444,12 @@ class ZPFResidual(ResidualFunction):
         self.zpf_data = get_zpf_data(database, comps, phases, datasets, parameters, model_dict)
         # parameters are given in the order of symbols_to_fit; the phase records sort them by name
         self._sorted_order = np.argsort(symbols_to_fit)
+        self._unsorted_order = np.argsort(self._sorted_order)
 
-    def get_residuals(self, parameters: ArrayLike) -> Tuple[List[float], List[float]]:
-        if len(self.zpf_data) == 0:
-            return [], []
-        parameters = np.asarray(parameters)[self._sorted_order]
-        driving_forces, weights = calculate_zpf_driving_forces(self.zpf_data, parameters, short_circuit=True)
-        # Driving forces and weights are 2D ragged arrays with the shape (len(zpf_data), len(zpf_data['values']))
-        residuals = np.concatenate(driving_forces).tolist()
-        weights = np.concatenate(weights).tolist()
-        return residuals, weights
-
-    def get_likelihood(self, parameters) -> float:
-        parameters = np.asarray(parameters)[self._sorted_order]
-        likelihood = calculate_zpf_error(self.zpf_data, parameters, data_weight=self.weight)
-        return likelihood
+    def get_residuals(self, parameters: ArrayLike, jacobian: bool = False) -> Residuals:
+        sorted_parameters = np.asarray(parameters)[self._sorted_order]
+        residuals = calculate_zpf_residuals(self.zpf_data, sorted_parameters, data_weight=self.weight, jacobian=jacobian)
+        return residuals._replace(jacobian=residuals.jacobian[:, self._unsorted_order]) if jacobian else residuals
 
 
 residual_function_registry.register(ZPFResidual)

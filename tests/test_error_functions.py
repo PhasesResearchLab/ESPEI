@@ -12,7 +12,9 @@ import pickle
 import scipy.stats
 from tinydb import where
 
-from pycalphad import Database
+import pycalphad
+from packaging.version import Version
+from pycalphad import Database, Workspace, variables as v
 
 from espei.paramselect import generate_parameters
 from espei.error_functions import *
@@ -34,7 +36,7 @@ def test_activity_error(datasets_db):
 
     dbf = Database(CU_MG_TDB)
     error = calculate_activity_error(dbf, ['CU','MG','VA'], list(dbf.phases.keys()), datasets_db, {}, {}, {})
-    assert np.isclose(error, -257.41020886970756, rtol=1e-6)
+    assert np.isclose(error, -157.01093355288276, rtol=1e-6)
 
 
 def test_activity_residual_function(datasets_db):
@@ -44,11 +46,31 @@ def test_activity_residual_function(datasets_db):
     residual_func = ActivityResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
-    assert np.allclose(residuals, [6522.652187085958, -1890.1414208991046, -4793.211215856485, -3018.311675280318, -1062.6724585088668, -2224.814500229084, -2256.9820026771777, -1735.8692674535414, -805.219891012428, 0.0])
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
+    assert np.allclose(residuals, [2219.5543928283005, -1890.1414218917926, -3223.9433413376973, -3018.311676273661, -1062.6724595022388, -2224.814501222412, -2256.982003670535, -1735.8692684468988, -805.2198920057926, 0.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
-    assert np.isclose(likelihood, -257.41020886970756, rtol=1e-6)
+    assert np.isclose(likelihood, -157.01093355288276, rtol=1e-6)
+
+
+def test_activity_samples_in_dataset_phases(datasets_db):
+    """The equilibrium of an activity sample is among the phases of its dataset."""
+    dataset = {**CU_MG_EXP_ACTIVITY, 'conditions': {'P': 101325, 'T': 1000, 'X_CU': [0.67]}, 'values': [[[0.1]]],
+               'reference_state': {'phases': ['LIQUID'], 'conditions': {'P': 101325, 'T': 1000, 'X_CU': 0.0}}}
+    datasets_db.insert(dataset)
+    dbf = Database(CU_MG_TDB)
+    residuals = ActivityResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([])).residuals
+    # The liquid alone, which C15 replaces in the equilibrium of all the phases
+    liquid = lambda x_cu: float(np.squeeze(Workspace(dbf, ['CU', 'MG', 'VA'], ['LIQUID'], {v.N: 1, v.P: 101325, v.T: 1000, v.X('CU'): x_cu}).get(v.MU('MG'))))
+    assert np.isclose(residuals[0], liquid(0.67) - liquid(0.0) - float(v.R) * 1000 * np.log(0.1))
+
+
+def test_zpf_line_compound_alone(datasets_db):
+    """A ZPF vertex of a line compound alone gives a finite likelihood where the equilibrium of the compound from the starting grid does not converge."""
+    datasets_db.insert({'components': ['CU', 'MG', 'NI', 'VA'], 'phases': ['MG2NI'], 'output': 'ZPF',
+                        'conditions': {'P': 101325, 'T': 753.15}, 'values': [[['MG2NI', ['MG', 'NI'], [2 / 3, 0.080808]]]]})
+    residual = ZPFResidual(Database(MG2NI_TDB), datasets_db, phase_models=None, symbols_to_fit=['VV0035', 'VV0036', 'VV0037'])
+    assert np.isfinite(residual.get_likelihood(np.array([-27628.876640189057, 16.23813039420695, -47761.540015051854])))
 
 
 def test_activity_data_without_reference(datasets_db):
@@ -100,8 +122,8 @@ def test_fixed_configuration_residual_function(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [-10.0, -100.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
     assert np.isclose(likelihood, -14.28729, rtol=1e-6)
@@ -115,8 +137,8 @@ def test_fixed_configuration_residual_function_duplicate_excluded_model_contribu
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [-10.0, -100.0])
     likelihood = residual_func.get_likelihood(np.asarray([]))
     assert np.isclose(likelihood, -14.28729, rtol=1e-6)
@@ -128,7 +150,7 @@ def test_fixed_configuration_residual_of_data_below_298_K(datasets_db):
     datasets_db.insert({"components": ["CU", "MG"], "phases": ["CUMG2"], "output": "HM_FORM", "conditions": {"P": 101325, "T": [100, 298.15]},
                         "solver": {"sublattice_site_ratios": [1, 2], "sublattice_configurations": [[["CU"], ["MG"]]]}, "values": [[[-9539.5], [-9539.5]]]})
     residual_func = FixedConfigurationPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
-    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    residuals, _, _ = residual_func.get_residuals(np.asarray([]))
     # the formation enthalpy of CUMG2 in the database, VV0000 per formula unit, does not depend on temperature
     assert residuals == pytest.approx([-32429.6/3 + 9539.5] * 2)
 
@@ -141,8 +163,8 @@ def test_fixed_configuration_residual_with_internal_degrees_of_freedom(datasets_
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Expect that the database has the same energy as the dataset (the former was fit to the latter)
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [0.0])
 
 
@@ -171,7 +193,7 @@ def test_fixed_configuration_residual_with_charged_species(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # HM_MIX = L0 y(CU+1) y(CU2O) / (y(CU+1) + 3 y(CU2O)) per mole of atoms
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
     assert np.allclose(residuals, [-20000 * 0.2 * 0.8 / (0.2 + 3 * 0.8)])
 
 
@@ -216,8 +238,8 @@ def test_fixed_configuration_residual_with_electron_element(datasets_db):
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=['L_ALPHA'])
 
     # HM_MIX = L x_A x_B for a regular solution
-    residuals, weights = residual_func.get_residuals(np.asarray([2000.0]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([2000.0]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [500.0, 320.0])
 
 
@@ -432,8 +454,8 @@ def test_zpf_residual_function(datasets_db):
     residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
     # Regression test "truth" values - got values by running
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [0.0, 0.0], atol=1e-3)  # looser tolerance due to numerical instabilities
     likelihood = residual_func.get_likelihood(np.asarray([]))
     # ZPF weight = 1 kJ and there are two points in the tieline
@@ -447,9 +469,9 @@ def test_zpf_residual_function_without_data(datasets_db):
 
     residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert residuals == []
-    assert weights == []
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == 0
+    assert len(scales) == 0
     assert residual_func.get_likelihood(np.asarray([])) == 0.0
 
 
@@ -511,7 +533,7 @@ def test_zpf_error_equilibrium_failure(datasets_db):
     zero_error_probability = 2 * scipy.stats.norm(loc=0, scale=1000.0).logpdf(0.0)
     zpf_data = get_zpf_data(dbf, comps, phases, datasets_db, {})
 
-    with mock.patch('espei.error_functions.zpf_error.estimate_hyperplane', return_value=np.array([np.nan, np.nan])):
+    with mock.patch('espei.error_functions.zpf_error.estimate_hyperplane', return_value=(np.array([np.nan, np.nan]), None)):
         likelihood = calculate_zpf_error(zpf_data)
         assert np.isclose(likelihood, zero_error_probability, rtol=1e-6)
 
@@ -533,14 +555,16 @@ def test_zpf_error_works_for_stoichiometric_cmpd_tielines(datasets_db):
 
 
 def test_zpf_residual_of_a_unary_melting_point(datasets_db):
-    """Below the melting point of Cu, the driving force of its liquid is minus the Gibbs energy of melting"""
+    """Below the melting point of Cu, the target hyperplane is the mean of the Gibbs energies of FCC and the liquid, each
+    phase alone, so their driving forces are plus and minus half the Gibbs energy of melting"""
     datasets_db.insert({"components": ["CU"], "phases": ["FCC_A1", "LIQUID"], "output": "ZPF", "conditions": {"P": 101325, "T": 1300},
                         "values": [[["FCC_A1", [], []], ["LIQUID", [], []]]], "reference": "Cu melts at 1357.77 K in the Database"})
     residual_func = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
     residuals = np.ravel(residual_func.get_residuals(np.asarray([]))[0])
     T = 1300
     # GLIQCU - GHSERCU
-    assert np.allclose(residuals, [0.0, -(12964.735 - 9.511904*T - 5.8489E-21*T**7)])
+    melting = 12964.735 - 9.511904*T - 5.8489E-21*T**7
+    assert np.allclose(residuals, [melting / 2, -melting / 2])
 
 
 def test_zpf_driving_force_of_disordered_phase_compositions(datasets_db):
@@ -599,7 +623,7 @@ def test_equilibrium_thermochemcial_error_species(datasets_db):
     eqdata = get_equilibrium_thermochemical_data(dbf, ['LI', 'SN'], phases, datasets_db)
     # Thermo-Calc
     truth_values = np.array([0.0, -28133.588, -40049.995, 0.0])
-    residuals, weights = calc_prop_differences(eqdata[0], np.array([]))
+    residuals, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     assert np.all(np.isclose(residuals, truth_values, atol=3e-5))
 
 
@@ -613,7 +637,7 @@ def test_equilibrium_thermochemical_error_unsupported_property(datasets_db):
     phases = list(dbf.phases.keys())
 
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CR', 'NI'], phases, datasets_db)
-    residuals, weights = calc_prop_differences(eqdata[0], np.array([]))
+    residuals, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     assert np.all(np.isclose(residuals, EXPECTED_VALUES, atol=1e-3))
 
 
@@ -622,9 +646,9 @@ def test_equilibrium_property_data_of_one_component(datasets_db):
     # Enthalpy of liquid Cu from the SGTE unary data
     datasets_db.insert({"components": ["CU"], "phases": ["LIQUID"], "output": "HM", "conditions": {"P": 101325, "T": [1400.0, 1500.0]}, "values": [[[43885.0], [47023.0]]]})
     residual_func = EquilibriumPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
     assert np.allclose(residuals, 0.455, atol=1e-3)
-    assert len(weights) == 2
+    assert len(scales) == 2
 
 
 def test_equilibrium_property_residuals_follow_the_shape_of_the_values(datasets_db):
@@ -634,7 +658,7 @@ def test_equilibrium_property_residuals_follow_the_shape_of_the_values(datasets_
                         "conditions": {"P": 101325, "T": [1400, 1600], "X_MG": [0.2, 0.5, 0.8]},
                         "values": [[[38589.5, 35332.3, 37200.7], [44982.7, 41901.2, 43945.3]]]})
     residual_func = EquilibriumPropertyResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
-    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    residuals, _, _ = residual_func.get_residuals(np.asarray([]))
     assert np.allclose(residuals, 0, atol=0.1)
 
 
@@ -644,8 +668,8 @@ def test_equilibrium_property_residual_function(datasets_db):
 
     residual_func = EquilibriumPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
 
-    residuals, weights = residual_func.get_residuals(np.asarray([]))
-    assert len(residuals) == len(weights)
+    residuals, scales, _ = residual_func.get_residuals(np.asarray([]))
+    assert len(residuals) == len(scales)
     assert np.allclose(residuals, [374.6625, 0.0, 0.0])
     # Regression test "truth" values - got values by running
     likelihood = residual_func.get_likelihood(np.asarray([]))
@@ -661,17 +685,17 @@ def test_equilibrium_thermochemical_error_computes_correct_probability(datasets_
     # Test that errors update in response to changing parameters
     # no parameters
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CU', 'MG'], phases, datasets_db)
-    errors, weights = calc_prop_differences(eqdata[0], np.array([]))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([]))
     expected_vals = [-31626.6*0.5*0.5]
     assert np.all(np.isclose(errors, expected_vals))
 
     # VV0017 (LIQUID, L0)
     eqdata = get_equilibrium_thermochemical_data(dbf, ['CU', 'MG'], phases, datasets_db, parameters={'VV0017': -31626.6})
     # unchanged, should be the same as before
-    errors, weights = calc_prop_differences(eqdata[0], np.array([-31626.6]))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([-31626.6]))
     assert np.all(np.isclose(errors, [-31626.6*0.5*0.5]))
     # change to -40000
-    errors, weights = calc_prop_differences(eqdata[0], np.array([-40000], np.float64))
+    errors, scales, _ = calc_prop_differences(eqdata[0], np.array([-40000], np.float64))
     assert np.all(np.isclose(errors, [-40000*0.5*0.5]))
 
 
@@ -830,6 +854,7 @@ def test_zpf_error_hyperplane_with_null_phases(datasets_db):
     assert np.allclose(flat_driving_forces, [0.0, -780.50836135], atol=1e-6)
 
 
+
 def test_zpf_target_hyperplane_ignores_an_element_absent_from_a_vertex(datasets_db):
     """
     A vertex without an element tells nothing of the chemical potential of that element, so the target hyperplane takes
@@ -849,45 +874,30 @@ def test_zpf_target_hyperplane_ignores_an_element_absent_from_a_vertex(datasets_
 
 def test_zpf_residual_of_a_tie_line_of_a_pure_element(datasets_db):
     """
-    Mg is absent from a tie-line of pure Cu in Cu-Mg, so FCC, the stable phase of pure Cu, sets the target hyperplane, and
-    the driving force of the liquid is minus the Gibbs energy of melting of Cu
+    Mg is absent from a tie-line of pure Cu in Cu-Mg, so the liquid sets the target hyperplane, and the driving force of
+    FCC is the Gibbs energy of melting of Cu, which the Cu-Mg mixing parameters do not change
     """
     datasets_db.insert({"components": ["CU", "MG"], "phases": ["FCC_A1", "LIQUID"], "output": "ZPF", "conditions": {"P": 101325, "T": 1300},
                         "values": [[["LIQUID", ["MG"], [0.0]], ["FCC_A1", ["MG"], [None]]]], "reference": "Cu melts at 1357.77 K in the Database"})
-    residuals, _ = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[]).get_residuals(np.asarray([]))
+    dbf = Database(CU_MG_TDB)
+    # L0 of LIQUID and FCC_A1
+    symbols = ['VV0017', 'VV0003']
+    residual_func = ZPFResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=symbols)
+    residuals = residual_func.get_residuals(np.array([unpack_piecewise(dbf.symbols[s]) for s in symbols]), jacobian=True)
     T = 1300
     # GLIQCU - GHSERCU
     melting = 12964.735 - 9.511904*T - 5.8489E-21*T**7
-    np.testing.assert_allclose(residuals, [-melting, 0], atol=1e-6)
+    np.testing.assert_allclose(residuals.residuals, [0, melting], atol=1e-6)
+    np.testing.assert_allclose(residuals.jacobian, 0, atol=1e-9)
 
 
-def test_zpf_vertex_of_a_phase_without_an_equilibrium(datasets_db):
-    """CUMG2 has no equilibrium off its stoichiometry, so its vertex has a NaN driving force and the likelihood is -inf"""
-    datasets_db.insert({**CU_MG_DATASET_ZPF_STOICH_COMPOUND, "values": [[["CUMG2", ["CU"], [0.3]], ["LIQUID", ["CU"], [None]]]]})
-    residual_func = ZPFResidual(Database(CU_MG_TDB), datasets_db, phase_models=None, symbols_to_fit=[])
-    assert np.isnan(residual_func.get_residuals(np.asarray([]))[0][0])
-    assert residual_func.get_likelihood(np.asarray([])) == -np.inf
-
-
-def test_zpf_vertex_with_undetermined_chemical_potentials(datasets_db):
-    """At the MG2NI vertex, CUMG2 and MG2NI both have two thirds Mg, so the equilibrium leaves the chemical potentials free and the vertex is not in the target hyperplane"""
-    datasets_db.insert({
-        "components": ["CU", "MG", "NI"], "phases": ["CUMG2", "MG2NI"], "output": "ZPF", "reference": "Gorsse2002",
-        "conditions": {"P": 101325, "T": 813},
-        "values": [[["MG2NI", ["MG", "NI"], [0.6666666667, 0.08081]], ["CUMG2", ["MG", "NI"], [None, None]]]],
-    })
-    residual_func = ZPFResidual(Database(CU_MG_NI_MG2_COMPOUNDS_TDB), datasets_db, phase_models=None, symbols_to_fit=['VV0000'])
-    residuals, _ = residual_func.get_residuals(np.array([15000.0]))
-    # a target hyperplane without vertices gives zero driving forces
-    np.testing.assert_array_equal(residuals, 0)
-
-
-def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db):
+@pytest.mark.parametrize('output', ['SM_MIX', 'SM_FORM'])
+def test_fixed_configuration_residual_excludes_contributions_from_formation_properties(datasets_db, output):
     """Excluded model contributions are removed from _FORM properties, not only from their reference states"""
-    datasets_db.insert(A_B_DATASET_SM_FORM_ALPHA_EXCLUDED_IDMIX)
+    datasets_db.insert({**A_B_DATASET_SM_FORM_ALPHA_EXCLUDED_IDMIX, 'output': output})
     dbf = Database(A_B_REGULAR_SOLUTION_TDB)
     residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=[])
-    residuals, _ = residual_func.get_residuals(np.asarray([]))
+    residuals, _, _ = residual_func.get_residuals(np.asarray([]))
     # an ideal solution without ideal mixing has no entropy of mixing or of formation
     assert np.allclose(residuals, [0.0], atol=1e-8)
 
@@ -907,3 +917,18 @@ def test_residual_parameters_follow_the_order_of_symbols_to_fit(datasets_db, res
         likelihoods.append(residual_func.get_likelihood(np.array([values[s] for s in symbols])))
     assert np.isfinite(likelihoods[0])
     assert np.isclose(likelihoods[1], likelihoods[0], rtol=1e-12)
+
+
+@pytest.mark.xfail(Version(pycalphad.__version__) <= Version('0.12.0'), strict=True,
+                   reason='pycalphad 0.12.0 and earlier take parameters of a disordered phase from the Database')
+def test_ordered_phase_residuals_follow_parameters_of_its_disordered_phase(datasets_db):
+    """Fitted parameters of BCC_A2 enter the residuals of B2_BCC, which includes BCC_A2 as its disordered part"""
+    datasets_db.insert(AL_FE_DATASET_HM_MIX_B2_BCC)
+    dbf = Database(AL_FE_B2_TDB)
+    residual_func = FixedConfigurationPropertyResidual(dbf, datasets_db, phase_models=None, symbols_to_fit=['VV0000', 'VV0001'])
+    # neither is the Database value
+    residuals, _, jacobian = residual_func.get_residuals(np.array([-100000.0, -12000.0]), jacobian=True)
+    # HM_MIX = L0 (x_AL x_FE - sum of endmember x_AL x_FE weighted by their site fraction products) + VV0001 (antisite terms)
+    # = L0 (0.25 - 0.82*0.25) + VV0001 (-0.09), plus magnetic terms independent of L0 and VV0001
+    np.testing.assert_allclose(jacobian, [[0.045, -0.09]], rtol=1e-10)
+    np.testing.assert_allclose(residuals, [-3094.76589603], rtol=1e-8)

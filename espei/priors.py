@@ -3,8 +3,10 @@ Classes and functions for retrieving statistical priors for given parameters.
 """
 
 import copy
+from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
+import numpy.typing as npt
 from scipy.stats import norm, uniform, triang
 
 from espei.utils import docs_url
@@ -234,3 +236,35 @@ def build_prior_specs(prior_spec, parameters):
         else:
             raise ValueError("Unknown prior spec {}. Should be either a PriorSpec instance or a dict".format(spec))
     return prior_specs
+
+
+def normal_priors(prior: Optional[Union[Dict[str, Any], PriorSpec, Sequence]], parameters: npt.ArrayLike) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Mean and standard deviation of the normal prior of each parameter, for the priors that have a least-squares form.
+
+    A flat prior (``'zero'``) has an infinite standard deviation, and other priors raise.
+
+    Parameters
+    ----------
+    prior : Optional[Union[Dict, PriorSpec, List]]
+        Prior of the parameters, as for MCMC. Defaults to a flat prior.
+    parameters : ArrayLike
+        Values of the parameters that relative priors refer to, e.g. the generated parameters.
+
+    Returns
+    -------
+    Tuple[np.ndarray, np.ndarray]
+
+    Examples
+    --------
+    >>> means, deviations = normal_priors({'name': 'normal', 'loc_relative': 1.0, 'scale_relative': 0.5}, [-100.0, 10.0])
+    >>> means.tolist(), deviations.tolist()
+    ([-100.0, 10.0], [50.0, 5.0])
+    """
+    specs = build_prior_specs(prior if prior is not None else {'name': 'zero'}, parameters)
+    rvs = [spec.get_prior(value) if isinstance(spec, PriorSpec) else spec for spec, value in zip(specs, parameters)]
+    if not all(isinstance(rv, rv_zero) or rv.dist.name == 'norm' for rv in rvs):
+        raise ValueError(f'Only normal and zero priors have a least-squares form. Read more at {docs_url("how-to/specifying_priors.html")}')
+    means = np.array([value if isinstance(rv, rv_zero) else rv.mean() for rv, value in zip(rvs, parameters)], dtype=np.float64)
+    deviations = np.array([np.inf if isinstance(rv, rv_zero) else rv.std() for rv in rvs], dtype=np.float64)
+    return means, deviations
